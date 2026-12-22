@@ -1,10 +1,12 @@
 import type {
   CloseTarget,
   OpenTab_Deserialize,
+  PickKind,
   ShortcutId,
   SpaceMeta_Serialize,
   Tab_Serialize,
 } from "@/core/commands";
+import { IS_MAC } from "@/core/platform";
 import {
   finishTabPointerGesture,
   type TabPointerGesture,
@@ -19,6 +21,8 @@ import {
   Cancel01Icon,
   CancelCircleIcon,
   ComputerTerminal02Icon,
+  File01Icon,
+  FolderOpenIcon,
   GitBranchIcon,
   Globe02Icon,
   IncognitoIcon,
@@ -62,6 +66,7 @@ export function TabBar(props: {
   terminalCwd?: string | null;
   onNewEditor?: () => void;
   onNewGitGraph?: () => void;
+  onOpenPath?: (kind: PickKind) => void;
   onLaunchAgents?: (back: () => void, anchor: HTMLButtonElement) => void;
   onOpenNewTabMenu?: () => void;
   shortcut?: (id: ShortcutId) => string;
@@ -438,6 +443,23 @@ export function TabBar(props: {
       disabled: !props.onNewGitGraph,
       select: () => props.onNewGitGraph?.(),
     },
+    {
+      label: "Open Folder",
+      icon: FolderOpenIcon,
+      disabled: !props.onOpenPath,
+      select: () => props.onOpenPath?.("folder"),
+    },
+    // The macOS panel takes files and folders; the others need their own entry.
+    ...(IS_MAC
+      ? []
+      : [
+          {
+            label: "Open File",
+            icon: File01Icon,
+            disabled: !props.onOpenPath,
+            select: () => props.onOpenPath?.("file"),
+          },
+        ]),
   ];
   const showGap = (gap: number) => {
     const target = drop();

@@ -19,6 +19,7 @@ pub mod legacy_store;
 pub mod lsp;
 pub mod net;
 pub mod palette;
+pub mod picker;
 pub mod proc;
 pub mod pty;
 pub mod runner;

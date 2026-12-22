@@ -369,6 +369,7 @@ command_group!(
         shell::shell_bg_logs,
         shell::shell_bg_kill,
         shell::shell_bg_list,
+        modules::picker::picker_open,
         modules::runner::runner_devices,
         modules::runner::runner_targets,
         modules::runner::runner_run,

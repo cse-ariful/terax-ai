@@ -20,6 +20,7 @@ import {
   commands,
   type OpenTab_Deserialize,
   type PaneAction_Deserialize,
+  type PickKind,
   type Settings_Serialize,
   type Tab_Serialize,
   type WorkspaceCommand_Deserialize,
@@ -445,6 +446,24 @@ export function App(props: {
     const tabId = await previews.openFile(path);
     if (tabId != null && paletteRoot && env)
       await commands.paletteRecordRecentFile(paletteRoot, path, env);
+  }
+  async function openPicked(kind: PickKind) {
+    const spaceId = meta()?.id;
+    if (!spaceId) return;
+    const picked = await commands.pickerOpen(kind, root());
+    if (!picked) return;
+    if (!picked.directory) return previews.openFile(picked.path, false);
+    await commands.workspaceCommand({
+      kind: "openTab",
+      spaceId,
+      activate: true,
+      tab: {
+        kind: "terminal",
+        cwd: picked.path,
+        blocks: false,
+        private: false,
+      },
+    });
   }
   const terminalFeature = props.terminals?.({
     space,
@@ -900,6 +919,12 @@ export function App(props: {
                 if (agentLaunchDialog()?.anchor) setDialog(null);
               }}
               onNewGitGraph={() => void openGitHistory().catch(reportError)}
+              onOpenPath={
+                // The native panel returns host paths, which WSL cannot open.
+                environment()?.kind === "wsl"
+                  ? undefined
+                  : (kind) => void openPicked(kind).catch(reportError)
+              }
             />
           )}
         />

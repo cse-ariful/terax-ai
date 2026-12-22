@@ -226,6 +226,8 @@ export const commands = {
 	shellBgLogs: (handle: number, sinceOffset: number | null, options?: InvokeOptions) => __TAURI_INVOKE<BackgroundLogResponse_Serialize>("shell_bg_logs", { handle, sinceOffset }, options),
 	shellBgKill: (handle: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("shell_bg_kill", { handle }, options),
 	shellBgList: (options?: InvokeOptions) => __TAURI_INVOKE<BackgroundProcInfo_Serialize[]>("shell_bg_list", undefined, options),
+	/**  `None` when the user cancels. */
+	pickerOpen: (kind: PickKind, startDir: string | null, options?: InvokeOptions) => __TAURI_INVOKE<PickedPath | null>("picker_open", { kind, startDir }, options),
 	runnerDevices: (kind: RunKind, options?: InvokeOptions) => __TAURI_INVOKE<RunDevice_Serialize[]>("runner_devices", { kind }, options),
 	runnerTargets: (kind: RunKind, project: RunProject, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("runner_targets", { kind, project }, options),
 	runnerRun: (kind: RunKind, request: RunRequest_Deserialize, onEvent: Channel<RunEvent>, options?: InvokeOptions) => __TAURI_INVOKE<null>("runner_run", { kind, request, onEvent }, options),
@@ -1874,6 +1876,15 @@ export type PendingPermission_Serialize = {
 
 export type PermissionSuggestion = {
 	label: string,
+};
+
+export type PickKind =
+/**  A folder. macOS panels also accept a file here; others cannot mix the two. */
+"folder" | "file";
+
+export type PickedPath = {
+	path: string,
+	directory: boolean,
 };
 
 export type Ports = Ports_Serialize | Ports_Deserialize;
