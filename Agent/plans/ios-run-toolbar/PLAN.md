@@ -53,6 +53,8 @@
   Answered (2026-12-22): Accept all
 
 ## Requirement changes
+- 2026-12-22: user asked for a trailing pin that docks the floating bar into the toolbar and undocks it. The choice is remembered; in zen mode the bar floats.
+- 2026-12-22: user asked to move the run controls out of the header into a floating capsule, default top right of the content area, with the drag grip on its right. Position is remembered; it stays in zen mode.
 - 2026-12-22: user asked for Android support. Added `modules/runner/android/` and `toolbar/run/android/`: Gradle app detection, adb devices and AVDs (started on Run), variant chooser, install, launch and logcat. macOS only, assumed since the platform question was not answered. Not yet run on a device.
 - 2026-12-22: user asked to make the runner extensible before Android. iOS moved onto a shared runner (`modules/runner/`, `toolbar/run/`); the `ios_*` commands became `runner_*`. No behavior change intended.
 - 2026-12-22: scheme chooser added left of the device chooser. The choice is remembered per project and `ios_run` takes it, falling back to the project-named scheme. New command `ios_schemes`.

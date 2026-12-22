@@ -19,7 +19,7 @@ export type RunStatus = {
   error?: string;
 };
 
-// Module state: the run outlives the toolbar, which unmounts in zen mode.
+// Module state: the run outlives the controls that show it.
 export const runLog = createLogBuffer();
 const [run, setRun] = createSignal<RunStatus>();
 

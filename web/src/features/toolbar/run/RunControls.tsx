@@ -1,4 +1,5 @@
 import { commands, type RunDevice } from "@/core/commands";
+import { DockableBar } from "@/features/toolbar/DockableBar";
 import type { ToolbarContext } from "@/features/toolbar/registry";
 import { createListing } from "@/features/toolbar/run/listing";
 import { groupDevices, pickDevice } from "@/features/toolbar/run/model";
@@ -41,7 +42,7 @@ const LogPanel = lazy(() => import("@/features/toolbar/run/LogPanel"), {
 
 // Full strength when usable, faded and muted when not.
 const BUTTON_CLASS =
-  "shrink-0 rounded-md text-foreground hover:bg-accent disabled:text-muted-foreground disabled:opacity-40";
+  "shrink-0 rounded-full text-foreground hover:bg-foreground/10 dark:hover:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-40";
 
 // A shorter spin reads as a click that did nothing.
 const MIN_SPIN_MS = 2000;
@@ -264,64 +265,43 @@ export function RunControls(props: ToolbarContext) {
         </Loading>
       </Show>
       <Show when={project() || inProgress()}>
-        <div class="flex shrink-0 items-center gap-0.5">
-          <DropdownMenu
-            label={target().one}
-            side="bottom"
-            align="end"
-            class="[--menu-content-max-height:24rem] [--menu-content-min-width:14rem]"
-            onOpen={refreshTargets}
-            trigger={(trigger) => (
-              <button
-                type="button"
-                title={
-                  selectedTarget() ?? `Choose a ${target().one.toLowerCase()}`
-                }
-                aria-label={`${target().one}: ${selectedTarget() ?? "none"}`}
-                aria-haspopup="menu"
-                aria-expanded={trigger.open() ? "true" : "false"}
-                aria-controls={trigger.open() ? trigger.id : undefined}
-                class="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:bg-accent aria-expanded:bg-accent aria-expanded:text-foreground"
-                id={trigger.triggerId}
-                onKeyDown={trigger.onKeyDown}
-                onClick={trigger.toggle}
-              >
-                <Icon icon={Layers01Icon} size={14} strokeWidth={1.75} />
-                <span class="max-w-32 truncate max-[720px]:hidden">
-                  {selectedTarget() ?? target().one}
-                </span>
-                <Icon icon={ArrowDown01Icon} size={12} strokeWidth={2} />
-              </button>
-            )}
+        <DockableBar label="Run controls">
+          <Button
+            variant="ghost"
+            size="sm"
+            class={`${BUTTON_CLASS} h-7 gap-1.5 px-2 text-xs aria-expanded:bg-foreground/10`}
+            title={inProgress() ? "Show log" : "Run"}
+            aria-expanded={
+              inProgress() ? (logOpen() ? "true" : "false") : undefined
+            }
+            disabled={!inProgress() && (!project() || !selected())}
+            onClick={() => (inProgress() ? toggleLog() : start())}
           >
-            {() => (
-              <>
-                <div class="flex items-center justify-between pr-1">
-                  <MenuLabel>{target().many}</MenuLabel>
-                  <RefreshItem
-                    label={`Refresh ${target().many.toLowerCase()}`}
-                    busy={targetList.busy()}
-                    onRefresh={refreshTargets}
-                  />
-                </div>
-                <For
-                  each={targets()}
-                  fallback={<Message text={targetMessage()} />}
-                >
-                  {(name) => (
-                    <MenuItem
-                      kind="radio"
-                      label={name}
-                      checked={name === selectedTarget()}
-                      onSelect={() => chooseTarget(name)}
-                    >
-                      <span class="flex-1">{name}</span>
-                    </MenuItem>
-                  )}
-                </For>
-              </>
-            )}
-          </DropdownMenu>
+            <Icon
+              icon={PlayIcon}
+              size={15}
+              strokeWidth={1.75}
+              fill="currentColor"
+              class={busy() ? "size-[15px] terax-blink" : "size-[15px]"}
+            />
+            <span role="status">{runLabel()}</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            class={BUTTON_CLASS}
+            title="Stop"
+            aria-label="Stop"
+            disabled={!inProgress() || run()?.phase === "stopping"}
+            onClick={() => void stopRun()}
+          >
+            <Icon
+              icon={StopIcon}
+              size={15}
+              strokeWidth={1.75}
+              fill="currentColor"
+            />
+          </Button>
           <DropdownMenu
             label="Run destination"
             side="bottom"
@@ -336,7 +316,7 @@ export function RunControls(props: ToolbarContext) {
                 aria-haspopup="menu"
                 aria-expanded={trigger.open() ? "true" : "false"}
                 aria-controls={trigger.open() ? trigger.id : undefined}
-                class="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:bg-accent aria-expanded:bg-accent aria-expanded:text-foreground"
+                class="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2 text-xs text-foreground outline-none hover:bg-foreground/10 focus-visible:bg-foreground/10 aria-expanded:bg-foreground/10"
                 id={trigger.triggerId}
                 onKeyDown={trigger.onKeyDown}
                 onClick={trigger.toggle}
@@ -398,43 +378,64 @@ export function RunControls(props: ToolbarContext) {
               </>
             )}
           </DropdownMenu>
-          <Button
-            variant="ghost"
-            size="sm"
-            class={`${BUTTON_CLASS} h-7 gap-1.5 px-2 text-xs aria-expanded:bg-accent`}
-            title={inProgress() ? "Show log" : "Run"}
-            aria-expanded={
-              inProgress() ? (logOpen() ? "true" : "false") : undefined
-            }
-            disabled={!inProgress() && (!project() || !selected())}
-            onClick={() => (inProgress() ? toggleLog() : start())}
+          <DropdownMenu
+            label={target().one}
+            side="bottom"
+            align="end"
+            class="[--menu-content-max-height:24rem] [--menu-content-min-width:14rem]"
+            onOpen={refreshTargets}
+            trigger={(trigger) => (
+              <button
+                type="button"
+                title={
+                  selectedTarget() ?? `Choose a ${target().one.toLowerCase()}`
+                }
+                aria-label={`${target().one}: ${selectedTarget() ?? "none"}`}
+                aria-haspopup="menu"
+                aria-expanded={trigger.open() ? "true" : "false"}
+                aria-controls={trigger.open() ? trigger.id : undefined}
+                class="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2 text-xs text-foreground outline-none hover:bg-foreground/10 focus-visible:bg-foreground/10 aria-expanded:bg-foreground/10"
+                id={trigger.triggerId}
+                onKeyDown={trigger.onKeyDown}
+                onClick={trigger.toggle}
+              >
+                <Icon icon={Layers01Icon} size={14} strokeWidth={1.75} />
+                <span class="max-w-32 truncate max-[720px]:hidden">
+                  {selectedTarget() ?? target().one}
+                </span>
+                <Icon icon={ArrowDown01Icon} size={12} strokeWidth={2} />
+              </button>
+            )}
           >
-            <Icon
-              icon={PlayIcon}
-              size={15}
-              strokeWidth={1.75}
-              fill="currentColor"
-              class={busy() ? "size-[15px] terax-blink" : "size-[15px]"}
-            />
-            <span role="status">{runLabel()}</span>
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            class={BUTTON_CLASS}
-            title="Stop"
-            aria-label="Stop"
-            disabled={!inProgress() || run()?.phase === "stopping"}
-            onClick={() => void stopRun()}
-          >
-            <Icon
-              icon={StopIcon}
-              size={15}
-              strokeWidth={1.75}
-              fill="currentColor"
-            />
-          </Button>
-        </div>
+            {() => (
+              <>
+                <div class="flex items-center justify-between pr-1">
+                  <MenuLabel>{target().many}</MenuLabel>
+                  <RefreshItem
+                    label={`Refresh ${target().many.toLowerCase()}`}
+                    busy={targetList.busy()}
+                    onRefresh={refreshTargets}
+                  />
+                </div>
+                <For
+                  each={targets()}
+                  fallback={<Message text={targetMessage()} />}
+                >
+                  {(name) => (
+                    <MenuItem
+                      kind="radio"
+                      label={name}
+                      checked={name === selectedTarget()}
+                      onSelect={() => chooseTarget(name)}
+                    >
+                      <span class="flex-1">{name}</span>
+                    </MenuItem>
+                  )}
+                </For>
+              </>
+            )}
+          </DropdownMenu>
+        </DockableBar>
       </Show>
     </>
   );

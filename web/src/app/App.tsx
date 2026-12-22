@@ -53,6 +53,7 @@ import {
   PaneTree,
 } from "@/features/panes";
 import { previewRegistry } from "@/features/preview";
+import { createRightPanel } from "@/features/right-panel/state";
 import {
   installShortcuts,
   type ShortcutHandlers,
@@ -60,17 +61,17 @@ import {
   shortcutLabel,
   tabDigit,
 } from "@/features/shortcuts";
-import { createRightPanel } from "@/features/right-panel/state";
 import { createSidebar, Sidebar } from "@/features/sidebar";
 import { SpaceSwitcher } from "@/features/spaces";
 import { StatusBar } from "@/features/statusbar";
 import { loadAgentLauncher, TabBar } from "@/features/tabs";
-import { ToolbarSlot } from "@/features/toolbar/ToolbarSlot";
 import type { createTerminalFeature } from "@/features/terminal";
 import {
   loadTerminalDiagnostics,
   terminalDiagnosticsEnabled,
 } from "@/features/terminal";
+import { DockOutlet } from "@/features/toolbar/DockOutlet";
+import { ToolbarSlot } from "@/features/toolbar/ToolbarSlot";
 import { UpdaterNotice } from "@/features/updater";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
@@ -866,7 +867,7 @@ export function App(props: {
           registerSearchFocus={(fn) => {
             focusSearch = fn;
           }}
-          extensions={<ToolbarSlot folder={root()} workspace={environment()} />}
+          extensions={<DockOutlet />}
           spaceSwitcher={
             <SpaceSwitcher
               open={overview()}
@@ -902,7 +903,7 @@ export function App(props: {
         />
       </Show>
       <main class="zoom-content flex min-h-0 flex-1">
-        <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <Sidebar
             controller={sidebar}
             changedCount={repo()?.changedCount}
@@ -994,6 +995,8 @@ export function App(props: {
               </div>
             </div>
           </Sidebar>
+          {/* Floats over the content, and so stays in zen mode. */}
+          <ToolbarSlot folder={root()} workspace={environment()} />
         </div>
         <Show when={rightPanel.open()}>
           <Loading>
