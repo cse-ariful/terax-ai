@@ -370,6 +370,7 @@ command_group!(
         shell::shell_bg_kill,
         shell::shell_bg_list,
         modules::ios::ios_devices,
+            modules::ios::ios_schemes,
         modules::ios::ios_run,
             modules::ios::ios_stop,
         workspace::wsl_list_distros,

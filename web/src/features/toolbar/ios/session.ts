@@ -28,7 +28,11 @@ let preparing = false;
 /** The run that Stop was last pressed for. */
 let stopped = 0;
 
-export async function startRun(target: IosProject, device: IosDevice) {
+export async function startRun(
+  target: IosProject,
+  device: IosDevice,
+  scheme?: string,
+) {
   if (preparing) return;
   preparing = true;
   const id = ++latest;
@@ -61,6 +65,7 @@ export async function startRun(target: IosProject, device: IosDevice) {
       target.project,
       device.udid,
       device.kind === "simulator",
+      scheme ?? null,
       events,
     );
     settled = true;

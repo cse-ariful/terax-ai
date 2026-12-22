@@ -1,13 +1,24 @@
 use super::*;
 
 #[test]
-fn picks_the_scheme_named_like_the_project() {
-    let listing = br#"{"project":{"schemes":["Admin","shop"]}}"#;
-    assert_eq!(pick_scheme(listing, "Shop").unwrap(), "shop");
-    assert_eq!(pick_scheme(listing, "Other").unwrap(), "Admin");
-    assert!(pick_scheme(br#"{"project":{"schemes":[]}}"#, "Shop").is_err());
+fn puts_the_scheme_named_like_the_project_first() {
+    let listing = br#"{"project":{"schemes":["Admin","Kit","shop"]}}"#;
+    assert_eq!(schemes(listing, "Shop").unwrap(), ["shop", "Admin", "Kit"]);
+    assert_eq!(schemes(listing, "Other").unwrap(), ["Admin", "Kit", "shop"]);
+    assert!(schemes(br#"{"project":{"schemes":[]}}"#, "Shop").is_err());
     let noisy = b"Resolved source packages:\n  Kit: {local}\n{\"project\":{\"schemes\":[\"A\"]}}";
-    assert_eq!(pick_scheme(noisy, "A").unwrap(), "A");
+    assert_eq!(schemes(noisy, "A").unwrap(), ["A"]);
+}
+
+#[test]
+fn builds_the_chosen_scheme_while_it_exists() {
+    let listing = br#"{"project":{"schemes":["Admin","Shop"]}}"#;
+    assert_eq!(
+        pick_scheme(listing, "Shop", Some("Admin")).unwrap(),
+        "Admin"
+    );
+    assert_eq!(pick_scheme(listing, "Shop", Some("Gone")).unwrap(), "Shop");
+    assert_eq!(pick_scheme(listing, "Shop", None).unwrap(), "Shop");
 }
 
 #[test]

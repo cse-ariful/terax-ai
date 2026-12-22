@@ -32,22 +32,31 @@ fn json_body(output: &[u8], open: u8) -> &[u8] {
     &output[start..]
 }
 
-/// From `xcodebuild -list -json`: the scheme named like the project, else the first.
-pub fn pick_scheme(listing: &[u8], name: &str) -> Result<String, String> {
+/// From `xcodebuild -list -json`, with the scheme named like the project first.
+pub fn schemes(listing: &[u8], name: &str) -> Result<Vec<String>, String> {
     let root: Value =
         serde_json::from_slice(json_body(listing, b'{')).map_err(|e| e.to_string())?;
-    let schemes: Vec<&str> = root["project"]["schemes"]
+    let mut schemes: Vec<String> = root["project"]["schemes"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
+        .map(str::to_owned)
         .collect();
-    schemes
-        .iter()
-        .find(|scheme| scheme.eq_ignore_ascii_case(name))
-        .or_else(|| schemes.first())
-        .map(|scheme| (*scheme).to_owned())
-        .ok_or_else(|| "The project has no scheme to run".to_owned())
+    if schemes.is_empty() {
+        return Err("The project has no scheme to run".to_owned());
+    }
+    if let Some(at) = schemes.iter().position(|s| s.eq_ignore_ascii_case(name)) {
+        schemes[..=at].rotate_right(1);
+    }
+    Ok(schemes)
+}
+
+/// The chosen scheme while the project still has it, else the default.
+pub fn pick_scheme(listing: &[u8], name: &str, chosen: Option<&str>) -> Result<String, String> {
+    let mut all = schemes(listing, name)?;
+    let at = chosen.and_then(|chosen| all.iter().position(|s| s == chosen));
+    Ok(all.swap_remove(at.unwrap_or(0)))
 }
 
 /// From `xcodebuild -showBuildSettings -json`: the iOS app, not a watch app.

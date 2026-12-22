@@ -108,6 +108,14 @@ struct Target {
     project: String,
     udid: String,
     simulator: bool,
+    scheme: Option<String>,
+}
+
+fn stem(path: &str) -> &str {
+    Path::new(path)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default()
 }
 
 /// Runs xcrun, forwarding its output. `Ok(false)` means it was ended early.
@@ -147,6 +155,7 @@ fn run_app(
         project,
         udid,
         simulator,
+        scheme,
     } = target;
     let phase = |phase| emit(IosRunEvent::Phase { phase });
     let note = |text: &str| {
@@ -157,12 +166,8 @@ fn run_app(
     let stopped = || session.stopped();
     let step = |args: &[&str]| tool(XCRUN, args, SLOW, Some(&stopped));
     phase(IosRunPhase::Building);
-    let name = Path::new(container)
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or_default();
     let listing = step(&["xcodebuild", "-list", "-json", "-project", project])?;
-    let scheme = run::pick_scheme(&listing, name)?;
+    let scheme = run::pick_scheme(&listing, stem(container), scheme.as_deref())?;
     let kind = if container.ends_with(".xcworkspace") {
         "-workspace"
     } else {
@@ -271,6 +276,28 @@ pub async fn ios_devices() -> Result<Vec<IosDevice>, String> {
 
 #[tauri::command]
 #[specta::specta]
+pub async fn ios_schemes(
+    app: tauri::AppHandle,
+    container: String,
+    project: String,
+) -> Result<Vec<String>, String> {
+    if !cfg!(target_os = "macos") {
+        return Ok(Vec::new());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        authorize(&app.state::<WorkspaceRegistry>(), [&container, &project])?;
+        let listing = xcrun(
+            &["xcodebuild", "-list", "-json", "-project", &project],
+            SLOW,
+        )?;
+        run::schemes(&listing, stem(&container))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn ios_run(
     app: tauri::AppHandle,
     window: tauri::Window,
@@ -278,6 +305,7 @@ pub async fn ios_run(
     project: String,
     udid: String,
     simulator: bool,
+    scheme: Option<String>,
     on_event: Channel<IosRunEvent>,
 ) -> Result<(), String> {
     if !cfg!(target_os = "macos") {
@@ -291,6 +319,7 @@ pub async fn ios_run(
             project,
             udid,
             simulator,
+            scheme,
         };
         let result = run_app(&session, &target, |event| {
             // A closed window only loses the log; the run carries on.

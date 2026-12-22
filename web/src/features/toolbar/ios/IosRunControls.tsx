@@ -16,9 +16,9 @@ import { Button } from "@/ui/button";
 import { Icon } from "@/ui/Icon";
 import { MenuItem, MenuLabel, MenuSeparator } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
-import { Spinner } from "@/ui/spinner";
 import {
   ArrowDown01Icon,
+  Layers01Icon,
   PlayIcon,
   Refresh01Icon,
   SmartPhone01Icon,
@@ -41,23 +41,61 @@ const LogPanel = lazy(() => import("@/features/toolbar/ios/LogPanel"), {
   export: "LogPanel",
 });
 
+// Full strength when usable, faded and muted when not.
 const BUTTON_CLASS =
-  "shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground";
+  "shrink-0 rounded-md text-foreground hover:bg-accent disabled:text-muted-foreground disabled:opacity-40";
 
 // A shorter spin reads as a click that did nothing.
 const MIN_SPIN_MS = 2000;
 
 const storageKey = (project: string) => `terax.toolbar.ios.device:${project}`;
+const schemeKey = (project: string) => `terax.toolbar.ios.scheme:${project}`;
 
-const PHASE_LABEL: Record<RunStatus["phase"], string> = {
+/** Phases of a run in progress. Otherwise the button reads "Run". */
+const PHASE_LABEL: Partial<Record<RunStatus["phase"], string>> = {
   building: "Building",
   launching: "Launching",
   running: "Running",
   stopping: "Stopping",
-  stopped: "Stopped",
-  finished: "Finished",
-  failed: "Failed",
 };
+
+/** Refresh on a menu's title row. */
+function RefreshItem(props: {
+  label: string;
+  busy: boolean;
+  onRefresh: () => void;
+}) {
+  const [held, setHeld] = createSignal(false);
+  const spinning = () => held() || props.busy;
+  let timer: number | undefined;
+  onCleanup(() => clearTimeout(timer));
+  const select = () => {
+    // A focused button loses focus when disabled, and the menu loses its keys.
+    document.activeElement
+      ?.closest<HTMLElement>("[data-menu-panel]")
+      ?.focus({ preventScroll: true });
+    setHeld(true);
+    timer = window.setTimeout(() => setHeld(false), MIN_SPIN_MS);
+    props.onRefresh();
+  };
+  return (
+    <MenuItem
+      label={props.label}
+      keepOpen
+      disabled={spinning()}
+      class="w-auto rounded-lg p-1.5 text-muted-foreground"
+      onSelect={select}
+    >
+      <span class="sr-only">{props.label}</span>
+      <Icon
+        icon={Refresh01Icon}
+        size={14}
+        strokeWidth={1.75}
+        class={spinning() ? "size-3.5 animate-spin" : "size-3.5"}
+      />
+    </MenuItem>
+  );
+}
 
 export function IosRunControls(props: ToolbarContext) {
   const [devices, setDevices] = createSignal<IosDevice[]>();
@@ -73,6 +111,19 @@ export function IosRunControls(props: ToolbarContext) {
     );
   };
   const inProgress = () => busy() || run()?.phase === "running";
+  const runLabel = () => {
+    const phase = run()?.phase;
+    return (phase && PHASE_LABEL[phase]) || "Run";
+  };
+  const toggleLog = () => setLogOpen((open) => !open);
+  // A failure explains itself in the log, so show it.
+  createEffect(
+    () => run()?.phase,
+    (phase) => {
+      if (phase === "failed") setLogOpen(true);
+    },
+    { defer: true },
+  );
   const groups = createMemo(() => groupDevices(devices() ?? []));
   const projectPath = createMemo(() => project()?.path);
 
@@ -93,11 +144,42 @@ export function IosRunControls(props: ToolbarContext) {
   const listMessage = () =>
     failure() ?? (devices() ? "No devices" : "Loading devices...");
 
+  const [listed, setListed] = createSignal<{
+    path: string;
+    names?: string[];
+    error?: string;
+  }>();
+  const [pickedScheme, setPickedScheme] = createSignal<{
+    path: string;
+    name: string;
+  }>();
+  const listedHere = () => {
+    const current = listed();
+    return current && current.path === projectPath() ? current : undefined;
+  };
+  const schemes = () => listedHere()?.names ?? [];
+  const selectedScheme = () => {
+    const path = projectPath();
+    if (!path) return undefined;
+    const choice = pickedScheme();
+    const kept =
+      choice?.path === path
+        ? choice.name
+        : (localStorage.getItem(schemeKey(path)) ?? undefined);
+    const names = schemes();
+    // Until the list arrives, the remembered scheme stands.
+    return kept && (!names.length || names.includes(kept)) ? kept : names[0];
+  };
+  const chooseScheme = (name: string) => {
+    const path = projectPath();
+    if (!path) return;
+    setPickedScheme({ path, name });
+    localStorage.setItem(schemeKey(path), name);
+  };
+  const schemeMessage = () =>
+    listedHere()?.error ?? (listedHere() ? "No schemes" : "Loading schemes...");
+
   const [refreshing, setRefreshing] = createSignal(false);
-  const [held, setHeld] = createSignal(false);
-  const spinning = () => held() || refreshing();
-  let holdTimer: number | undefined;
-  onCleanup(() => clearTimeout(holdTimer));
   let loading = false;
   let active = true;
   onCleanup(() => {
@@ -120,32 +202,38 @@ export function IosRunControls(props: ToolbarContext) {
       if (active) setRefreshing(false);
     }
   }
+  const listing = new Set<string>();
+  const [listingCount, setListingCount] = createSignal(0);
+  async function loadSchemes() {
+    const target = project();
+    if (!target || listing.has(target.path)) return;
+    const { path } = target;
+    listing.add(path);
+    setListingCount(listing.size);
+    try {
+      const names = await commands.iosSchemes(path, target.project);
+      // The folder may have changed while xcodebuild was reading it.
+      if (!active || projectPath() !== path) return;
+      if (JSON.stringify(names) !== JSON.stringify(listedHere()?.names))
+        setListed({ path, names });
+    } catch (error) {
+      if (active && projectPath() === path && !listedHere()?.names)
+        setListed({ path, error: String(error) });
+    } finally {
+      listing.delete(path);
+      if (active) setListingCount(listing.size);
+    }
+  }
   createEffect(projectPath, (path) => {
-    if (path) void refresh();
-  });
-
-  // A finished result belongs to its project; a run in progress stays visible.
-  const status = () => {
-    const current = run();
-    return current && (inProgress() || current.project === projectPath())
-      ? current
-      : undefined;
-  };
-
-  const refreshClicked = () => {
-    // A focused button loses focus when disabled, and the menu loses its keys.
-    document.activeElement
-      ?.closest<HTMLElement>("[data-menu-panel]")
-      ?.focus({ preventScroll: true });
-    setHeld(true);
-    holdTimer = window.setTimeout(() => setHeld(false), MIN_SPIN_MS);
+    if (!path) return;
     void refresh();
-  };
+    void loadSchemes();
+  });
 
   const start = () => {
     const target = project();
     const device = selected();
-    if (target && device) void startRun(target, device);
+    if (target && device) void startRun(target, device, selectedScheme());
   };
 
   // A project can be generated while the folder stays the same.
@@ -187,29 +275,61 @@ export function IosRunControls(props: ToolbarContext) {
       </Show>
       <Show when={project() || inProgress()}>
         <div class="flex shrink-0 items-center gap-0.5">
-          <span role="status" class="flex shrink-0">
-            <Show when={status()}>
-              {(current) => (
-                <button
-                  type="button"
-                  title={current().error ?? "Show logs"}
-                  aria-expanded={logOpen() ? "true" : "false"}
-                  class={[
-                    "flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs outline-none hover:bg-accent focus-visible:bg-accent aria-expanded:bg-accent",
-                    current().phase === "failed"
-                      ? "text-destructive"
-                      : "text-muted-foreground",
-                  ]}
-                  onClick={() => setLogOpen((open) => !open)}
+          <DropdownMenu
+            label="Scheme"
+            side="bottom"
+            align="end"
+            class="[--menu-content-max-height:24rem] [--menu-content-min-width:14rem]"
+            onOpen={() => void loadSchemes()}
+            trigger={(trigger) => (
+              <button
+                type="button"
+                title={selectedScheme() ?? "Choose a scheme"}
+                aria-label={`Scheme: ${selectedScheme() ?? "none"}`}
+                aria-haspopup="menu"
+                aria-expanded={trigger.open() ? "true" : "false"}
+                aria-controls={trigger.open() ? trigger.id : undefined}
+                class="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:bg-accent aria-expanded:bg-accent aria-expanded:text-foreground"
+                id={trigger.triggerId}
+                onKeyDown={trigger.onKeyDown}
+                onClick={trigger.toggle}
+              >
+                <Icon icon={Layers01Icon} size={14} strokeWidth={1.75} />
+                <span class="max-w-32 truncate max-[720px]:hidden">
+                  {selectedScheme() ?? "Scheme"}
+                </span>
+                <Icon icon={ArrowDown01Icon} size={12} strokeWidth={2} />
+              </button>
+            )}
+          >
+            {() => (
+              <>
+                <div class="flex items-center justify-between pr-1">
+                  <MenuLabel>Schemes</MenuLabel>
+                  <RefreshItem
+                    label="Refresh schemes"
+                    busy={listingCount() > 0}
+                    onRefresh={() => void loadSchemes()}
+                  />
+                </div>
+                <For
+                  each={schemes()}
+                  fallback={<MenuItem disabled>{schemeMessage()}</MenuItem>}
                 >
-                  <Show when={busy()}>
-                    <Spinner class="size-3.5" aria-hidden="true" />
-                  </Show>
-                  {PHASE_LABEL[current().phase]}
-                </button>
-              )}
-            </Show>
-          </span>
+                  {(name) => (
+                    <MenuItem
+                      kind="radio"
+                      label={name}
+                      checked={name === selectedScheme()}
+                      onSelect={() => chooseScheme(name)}
+                    >
+                      <span class="flex-1">{name}</span>
+                    </MenuItem>
+                  )}
+                </For>
+              </>
+            )}
+          </DropdownMenu>
           <DropdownMenu
             label="Run destination"
             side="bottom"
@@ -241,21 +361,11 @@ export function IosRunControls(props: ToolbarContext) {
               <>
                 <div class="flex items-center justify-between pr-1">
                   <MenuLabel>Devices</MenuLabel>
-                  <MenuItem
+                  <RefreshItem
                     label="Refresh devices"
-                    keepOpen
-                    disabled={spinning()}
-                    class="w-auto rounded-lg p-1.5 text-muted-foreground"
-                    onSelect={refreshClicked}
-                  >
-                    <span class="sr-only">Refresh devices</span>
-                    <Icon
-                      icon={Refresh01Icon}
-                      size={14}
-                      strokeWidth={1.75}
-                      class={spinning() ? "size-3.5 animate-spin" : "size-3.5"}
-                    />
-                  </MenuItem>
+                    busy={refreshing()}
+                    onRefresh={() => void refresh()}
+                  />
                 </div>
                 <For
                   each={groups()}
@@ -298,14 +408,23 @@ export function IosRunControls(props: ToolbarContext) {
           </DropdownMenu>
           <Button
             variant="ghost"
-            size="icon-sm"
-            class={BUTTON_CLASS}
-            title="Run"
-            aria-label="Run"
-            disabled={!project() || !selected() || busy()}
-            onClick={start}
+            size="sm"
+            class={`${BUTTON_CLASS} h-7 gap-1.5 px-2 text-xs aria-expanded:bg-accent`}
+            title={inProgress() ? "Show log" : "Run"}
+            aria-expanded={
+              inProgress() ? (logOpen() ? "true" : "false") : undefined
+            }
+            disabled={!inProgress() && (!project() || !selected())}
+            onClick={() => (inProgress() ? toggleLog() : start())}
           >
-            <Icon icon={PlayIcon} size={15} strokeWidth={1.75} />
+            <Icon
+              icon={PlayIcon}
+              size={15}
+              strokeWidth={1.75}
+              fill="currentColor"
+              class={busy() ? "size-[15px] terax-blink" : "size-[15px]"}
+            />
+            <span role="status">{runLabel()}</span>
           </Button>
           <Button
             variant="ghost"
@@ -316,7 +435,12 @@ export function IosRunControls(props: ToolbarContext) {
             disabled={!inProgress() || run()?.phase === "stopping"}
             onClick={() => void stopRun()}
           >
-            <Icon icon={StopIcon} size={15} strokeWidth={1.75} />
+            <Icon
+              icon={StopIcon}
+              size={15}
+              strokeWidth={1.75}
+              fill="currentColor"
+            />
           </Button>
         </div>
       </Show>
