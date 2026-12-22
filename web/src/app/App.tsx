@@ -60,6 +60,7 @@ import {
   shortcutLabel,
   tabDigit,
 } from "@/features/shortcuts";
+import { createRightPanel } from "@/features/right-panel/state";
 import { createSidebar, Sidebar } from "@/features/sidebar";
 import { SpaceSwitcher } from "@/features/spaces";
 import { StatusBar } from "@/features/statusbar";
@@ -98,6 +99,9 @@ const LspStatusPill = lazy(loadLspStatusPill, {
 const AgentLauncher = lazy(loadAgentLauncher, { export: "AgentLauncher" });
 const AgentLauncherPopover = lazy(() => import("@/ui/AnchoredPopover"));
 const ChatSurface = lazy(loadChatSurface);
+const RightPanel = lazy(() => import("@/features/right-panel/RightPanel"), {
+  export: "RightPanel",
+});
 const WorkspacePalette = lazy(loadWorkspacePalette);
 const BenchBridge = __TERAX_BENCH__ ? lazy(loadBenchBridge) : null;
 
@@ -304,6 +308,7 @@ export function App(props: {
   let pendingFocus = false;
   let surface!: HTMLDivElement;
   let focusSearch: (() => void) | undefined;
+  const rightPanel = createRightPanel();
   const sidebar = createSidebar(() => ({
     isFocused: () => explorer?.isFocused() ?? false,
     focus: () => {
@@ -850,6 +855,8 @@ export function App(props: {
           onToggleSidebar={sidebar.toggle}
           onOpenCommandPalette={() => setPalette("commands")}
           onOpenSettings={() => settings()}
+          rightPanelOpen={rightPanel.open()}
+          onToggleRightPanel={rightPanel.toggle}
           onActivateAgent={activateAgent}
           onActivateLocalAgent={openConversation}
           agents={summary?.value}
@@ -859,9 +866,7 @@ export function App(props: {
           registerSearchFocus={(fn) => {
             focusSearch = fn;
           }}
-          extensions={
-            <ToolbarSlot folder={root()} workspace={environment()} />
-          }
+          extensions={<ToolbarSlot folder={root()} workspace={environment()} />}
           spaceSwitcher={
             <SpaceSwitcher
               open={overview()}
@@ -896,98 +901,105 @@ export function App(props: {
           )}
         />
       </Show>
-      <main class="zoom-content flex min-h-0 flex-1 flex-col">
-        <Sidebar
-          controller={sidebar}
-          changedCount={repo()?.changedCount}
-          renderView={(view) => (
-            <div tabindex={-1} class="h-full min-h-0 terax-panel-in">
-              <PaneContent
-                content={
-                  view === "explorer"
-                    ? {
-                        kind: view,
-                        visible: !sidebar.collapsed(),
-                        pathDrop: terminalFeature?.pathDrop,
-                        registerSearch: registerExplorerSearch,
-                      }
-                    : { kind: view, visible: !sidebar.collapsed() }
-                }
-                registry={registry}
-              />
-            </div>
-          )}
-        >
-          <div class="h-full min-h-0 pl-0.5 pr-2">
-            <div class="terax-pane flex h-full min-h-0 flex-col">
-              <div
-                ref={surface}
-                data-terminal-stack=""
-                class="relative min-h-0 flex-1"
-              >
-                <div
-                  data-terminal-area=""
-                  aria-hidden="true"
-                  class={[
-                    "zoom-exempt pointer-events-none absolute inset-0 overflow-hidden",
-                    !activeTerminal() && "opacity-0",
-                  ]}
+      <main class="zoom-content flex min-h-0 flex-1">
+        <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+          <Sidebar
+            controller={sidebar}
+            changedCount={repo()?.changedCount}
+            renderView={(view) => (
+              <div tabindex={-1} class="h-full min-h-0 terax-panel-in">
+                <PaneContent
+                  content={
+                    view === "explorer"
+                      ? {
+                          kind: view,
+                          visible: !sidebar.collapsed(),
+                          pathDrop: terminalFeature?.pathDrop,
+                          registerSearch: registerExplorerSearch,
+                        }
+                      : { kind: view, visible: !sidebar.collapsed() }
+                  }
+                  registry={registry}
                 />
-                <For each={panels()} keyed={(tab) => tab.id}>
-                  {(tab) => (
-                    <Show
-                      when={!tab().cold || tab().id === space()?.activeTabId}
-                    >
-                      <div
-                        data-active-panel={String(
-                          tab().id === space()?.activeTabId,
-                        )}
-                        hidden={tab().id !== space()?.activeTabId}
-                        class={[
-                          "absolute inset-0",
-                          tab().kind === "terminal" && "px-3 pt-2 pb-2",
-                        ]}
-                      >
-                        <PaneTree
-                          tab={tab()}
-                          visible={tab().id === space()?.activeTabId}
-                          registry={registry}
-                          runtime={paneRuntime}
-                          onError={reportError}
-                          onVisibleLeavesChanged={(id, leaves) => {
-                            if (id === space()?.activeTabId)
-                              setVisible({ tab: id, leaves });
-                          }}
-                        />
-                      </div>
-                    </Show>
-                  )}
-                </For>
               </div>
-              <WorkspaceInputBar
-                native={native}
-                block={blockTab()}
-                terminal={active()?.kind === "terminal"}
-                cwd={cwd()}
-                home={home()}
-                branch={repo()?.branch}
-                prompt={terminalFeature?.Prompt}
-                leafId={activeTerminal()?.activeLeafId}
-                ptyId={paneRuntime.terminal()?.ptyId}
-                shortcut={shortcut("terminal.toggleInput")}
-                attachment={attachment()}
-                consumeAttachment={() => setAttachment(undefined)}
-                conversationVisible={mini()}
-                assistantVisible={assistantVisible()}
-                providerConfigured={providers.configured()}
-                providersLoading={!providers.ready()}
-                onConnect={() => settings("models")}
-                onMode={setInputMode}
-                registry={registry}
-              />
+            )}
+          >
+            <div class="h-full min-h-0 pl-0.5 pr-2">
+              <div class="terax-pane flex h-full min-h-0 flex-col">
+                <div
+                  ref={surface}
+                  data-terminal-stack=""
+                  class="relative min-h-0 flex-1"
+                >
+                  <div
+                    data-terminal-area=""
+                    aria-hidden="true"
+                    class={[
+                      "zoom-exempt pointer-events-none absolute inset-0 overflow-hidden",
+                      !activeTerminal() && "opacity-0",
+                    ]}
+                  />
+                  <For each={panels()} keyed={(tab) => tab.id}>
+                    {(tab) => (
+                      <Show
+                        when={!tab().cold || tab().id === space()?.activeTabId}
+                      >
+                        <div
+                          data-active-panel={String(
+                            tab().id === space()?.activeTabId,
+                          )}
+                          hidden={tab().id !== space()?.activeTabId}
+                          class={[
+                            "absolute inset-0",
+                            tab().kind === "terminal" && "px-3 pt-2 pb-2",
+                          ]}
+                        >
+                          <PaneTree
+                            tab={tab()}
+                            visible={tab().id === space()?.activeTabId}
+                            registry={registry}
+                            runtime={paneRuntime}
+                            onError={reportError}
+                            onVisibleLeavesChanged={(id, leaves) => {
+                              if (id === space()?.activeTabId)
+                                setVisible({ tab: id, leaves });
+                            }}
+                          />
+                        </div>
+                      </Show>
+                    )}
+                  </For>
+                </div>
+                <WorkspaceInputBar
+                  native={native}
+                  block={blockTab()}
+                  terminal={active()?.kind === "terminal"}
+                  cwd={cwd()}
+                  home={home()}
+                  branch={repo()?.branch}
+                  prompt={terminalFeature?.Prompt}
+                  leafId={activeTerminal()?.activeLeafId}
+                  ptyId={paneRuntime.terminal()?.ptyId}
+                  shortcut={shortcut("terminal.toggleInput")}
+                  attachment={attachment()}
+                  consumeAttachment={() => setAttachment(undefined)}
+                  conversationVisible={mini()}
+                  assistantVisible={assistantVisible()}
+                  providerConfigured={providers.configured()}
+                  providersLoading={!providers.ready()}
+                  onConnect={() => settings("models")}
+                  onMode={setInputMode}
+                  registry={registry}
+                />
+              </div>
             </div>
-          </div>
-        </Sidebar>
+          </Sidebar>
+        </div>
+        <Show when={rightPanel.open()}>
+          <Loading>
+            <RightPanel onClose={rightPanel.close} />
+          </Loading>
+        </Show>
       </main>
       <Show when={!zen()}>
         <StatusBar
