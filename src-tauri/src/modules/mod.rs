@@ -14,6 +14,7 @@ pub mod explorer;
 pub mod fs;
 pub mod git;
 pub mod history;
+pub mod ios;
 pub mod ipc_body;
 pub mod legacy_store;
 pub mod lsp;

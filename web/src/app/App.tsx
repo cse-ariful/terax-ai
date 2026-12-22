@@ -64,6 +64,7 @@ import { createSidebar, Sidebar } from "@/features/sidebar";
 import { SpaceSwitcher } from "@/features/spaces";
 import { StatusBar } from "@/features/statusbar";
 import { loadAgentLauncher, TabBar } from "@/features/tabs";
+import { ToolbarSlot } from "@/features/toolbar/ToolbarSlot";
 import type { createTerminalFeature } from "@/features/terminal";
 import {
   loadTerminalDiagnostics,
@@ -858,6 +859,9 @@ export function App(props: {
           registerSearchFocus={(fn) => {
             focusSearch = fn;
           }}
+          extensions={
+            <ToolbarSlot folder={root()} workspace={environment()} />
+          }
           spaceSwitcher={
             <SpaceSwitcher
               open={overview()}

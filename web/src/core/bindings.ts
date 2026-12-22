@@ -226,6 +226,7 @@ export const commands = {
 	shellBgLogs: (handle: number, sinceOffset: number | null, options?: InvokeOptions) => __TAURI_INVOKE<BackgroundLogResponse_Serialize>("shell_bg_logs", { handle, sinceOffset }, options),
 	shellBgKill: (handle: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("shell_bg_kill", { handle }, options),
 	shellBgList: (options?: InvokeOptions) => __TAURI_INVOKE<BackgroundProcInfo_Serialize[]>("shell_bg_list", undefined, options),
+	iosDevices: (options?: InvokeOptions) => __TAURI_INVOKE<IosDevice[]>("ios_devices", undefined, options),
 	wslListDistros: (options?: InvokeOptions) => __TAURI_INVOKE<WslDistro[]>("wsl_list_distros", undefined, options),
 	wslDefaultDistro: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("wsl_default_distro", undefined, options),
 	wslHome: (distro: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("wsl_home", { distro }, options),
@@ -1488,6 +1489,17 @@ export type HunkSelection_Serialize = {
 	 */
 	lines: number[] | null,
 };
+
+export type IosDevice = {
+	udid: string,
+	name: string,
+	kind: IosDeviceKind,
+	os: string,
+	booted: boolean,
+	disabledReason: string | null,
+};
+
+export type IosDeviceKind = "simulator" | "physical";
 
 export type KeyBinding = KeyBinding_Serialize | KeyBinding_Deserialize;
 
