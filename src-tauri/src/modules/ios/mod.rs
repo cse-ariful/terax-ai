@@ -1,18 +1,19 @@
 mod devices;
 mod run;
+mod stream;
 
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use tauri::Manager;
 use tauri::ipc::Channel;
+use tauri::Manager;
 
 use crate::modules::proc::capture;
-use crate::modules::workspace::{WorkspaceEnv, WorkspaceRegistry, authorize_spawn_cwd};
+use crate::modules::workspace::{authorize_spawn_cwd, WorkspaceEnv, WorkspaceRegistry};
 
 pub use devices::IosDevice;
-pub use run::IosRunPhase;
+pub use run::{IosRunEvent, IosRunPhase};
 
 const XCRUN: &str = "/usr/bin/xcrun";
 const QUICK: Duration = Duration::from_secs(20);
@@ -20,14 +21,28 @@ const SLOW: Duration = Duration::from_secs(5 * 60);
 const BUILD: Duration = Duration::from_secs(30 * 60);
 const STDOUT_CAP: usize = 8 * 1024 * 1024;
 const STDERR_CAP: usize = 1024 * 1024;
+/// Output kept to explain a failure; the page keeps its own log.
+const TAIL_BYTES: usize = 512 * 1024;
+/// A launch that ends this soon with an error never got the app going.
+const LAUNCH_FAILURE: Duration = Duration::from_secs(5);
 
-fn tool(program: &str, args: &[&str], timeout: Duration) -> Result<Vec<u8>, String> {
+fn command(program: &str, args: &[&str]) -> Command {
     let mut cmd = Command::new(program);
     cmd.args(args)
         // A dev build inherits these from cargo, and xcodebuild reads them as settings.
         .env_remove("SDKROOT")
-        .env_remove("MACOSX_DEPLOYMENT_TARGET")
-        .stdin(Stdio::null())
+        .env_remove("MACOSX_DEPLOYMENT_TARGET");
+    cmd
+}
+
+fn tool(
+    program: &str,
+    args: &[&str],
+    timeout: Duration,
+    cancelled: Option<&dyn Fn() -> bool>,
+) -> Result<Vec<u8>, String> {
+    let mut cmd = command(program, args);
+    cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let limits = capture::Limits {
@@ -35,7 +50,8 @@ fn tool(program: &str, args: &[&str], timeout: Duration) -> Result<Vec<u8>, Stri
         stderr: STDERR_CAP,
         stop_on_stdout_cap: false,
     };
-    let output = capture::run(&mut cmd, timeout, limits).map_err(|e| e.to_string())?;
+    let output = capture::run_with_cancellation(&mut cmd, timeout, limits, None, cancelled)
+        .map_err(|e| e.to_string())?;
     if output.timed_out {
         return Err(format!("{} timed out", args.first().unwrap_or(&program)));
     }
@@ -47,7 +63,7 @@ fn tool(program: &str, args: &[&str], timeout: Duration) -> Result<Vec<u8>, Stri
 }
 
 fn xcrun(args: &[&str], timeout: Duration) -> Result<Vec<u8>, String> {
-    tool(XCRUN, args, timeout)
+    tool(XCRUN, args, timeout, None)
 }
 
 fn list_devices() -> Result<Vec<IosDevice>, String> {
@@ -94,19 +110,58 @@ struct Target {
     simulator: bool,
 }
 
-fn run_app(target: &Target, phase: impl Fn(IosRunPhase)) -> Result<(), String> {
+/// Runs xcrun, forwarding its output. `Ok(false)` means it was ended early.
+fn streamed(
+    session: &stream::Session,
+    mut cmd: Command,
+    timeout: Option<Duration>,
+    failed: impl Fn() -> bool,
+    emit: &impl Fn(IosRunEvent),
+) -> Result<bool, String> {
+    let mut tail = String::new();
+    let status = stream::run(session, &mut cmd, timeout, |text| {
+        tail.push_str(&text);
+        if tail.len() > 2 * TAIL_BYTES {
+            let mut start = tail.len() - TAIL_BYTES;
+            while !tail.is_char_boundary(start) {
+                start += 1;
+            }
+            tail.drain(..start);
+        }
+        emit(IosRunEvent::Output { text });
+    })
+    .map_err(|e| e.to_string())?;
+    match status {
+        Some(status) if !status.success() && failed() => Err(run::error_summary(&tail)),
+        status => Ok(status.is_some()),
+    }
+}
+
+fn run_app(
+    session: &stream::Session,
+    target: &Target,
+    emit: impl Fn(IosRunEvent),
+) -> Result<(), String> {
     let Target {
         container,
         project,
         udid,
         simulator,
     } = target;
+    let phase = |phase| emit(IosRunEvent::Phase { phase });
+    let note = |text: &str| {
+        emit(IosRunEvent::Output {
+            text: format!("\n{text}\n"),
+        })
+    };
+    let stopped = || session.stopped();
+    let step = |args: &[&str]| tool(XCRUN, args, SLOW, Some(&stopped));
     phase(IosRunPhase::Building);
     let name = Path::new(container)
         .file_stem()
         .and_then(|stem| stem.to_str())
         .unwrap_or_default();
-    let listing = xcrun(&["xcodebuild", "-list", "-json", "-project", project], SLOW)?;
+    let listing = step(&["xcodebuild", "-list", "-json", "-project", project])?;
     let scheme = run::pick_scheme(&listing, name)?;
     let kind = if container.ends_with(".xcworkspace") {
         "-workspace"
@@ -125,56 +180,71 @@ fn run_app(target: &Target, phase: impl Fn(IosRunPhase)) -> Result<(), String> {
         "-destination",
         &destination,
     ];
-    xcrun(&[&base[..], &["-quiet", "build"]].concat(), BUILD)?;
-    let settings = xcrun(
-        &[&base[..], &["-showBuildSettings", "-json"]].concat(),
-        SLOW,
-    )?;
+    note(&format!("Building scheme {scheme}"));
+    let build = command(XCRUN, &[&base[..], &["build"]].concat());
+    if !streamed(session, build, Some(BUILD), || true, &emit)? {
+        return Ok(());
+    }
+    let settings = step(&[&base[..], &["-showBuildSettings", "-json"]].concat())?;
     let app = run::built_app(&settings)?;
 
     phase(IosRunPhase::Launching);
-    if *simulator {
-        xcrun(&["simctl", "bootstatus", udid, "-b"], SLOW)?;
-        tool("/usr/bin/open", &["-a", "Simulator"], QUICK)?;
-        xcrun(&["simctl", "install", udid, &app.path], SLOW)?;
-        xcrun(
-            &[
-                "simctl",
-                "launch",
-                "--terminate-running-process",
-                udid,
-                &app.bundle_id,
-            ],
-            SLOW,
-        )?;
+    note("Installing");
+    let launch: &[&str] = if *simulator {
+        step(&["simctl", "bootstatus", udid, "-b"])?;
+        tool("/usr/bin/open", &["-a", "Simulator"], QUICK, Some(&stopped))?;
+        step(&["simctl", "install", udid, &app.path])?;
+        &[
+            "simctl",
+            "launch",
+            "--console-pty",
+            "--terminate-running-process",
+            udid,
+            &app.bundle_id,
+        ]
     } else {
-        xcrun(
-            &[
-                "devicectl",
-                "device",
-                "install",
-                "app",
-                "--device",
-                udid,
-                &app.path,
-            ],
-            SLOW,
-        )?;
-        xcrun(
-            &[
-                "devicectl",
-                "device",
-                "process",
-                "launch",
-                "--device",
-                udid,
-                "--terminate-existing",
-                &app.bundle_id,
-            ],
-            SLOW,
-        )?;
+        step(&[
+            "devicectl",
+            "device",
+            "install",
+            "app",
+            "--device",
+            udid,
+            &app.path,
+        ])?;
+        &[
+            "devicectl",
+            "device",
+            "process",
+            "launch",
+            "--device",
+            udid,
+            "--console",
+            "--terminate-existing",
+            &app.bundle_id,
+        ]
+    };
+    let mut launch = command(XCRUN, launch);
+    // Makes os_log and NSLog print to the console, as they do under Xcode.
+    launch
+        .env("SIMCTL_CHILD_OS_ACTIVITY_DT_MODE", "enable")
+        .env("DEVICECTL_CHILD_OS_ACTIVITY_DT_MODE", "enable");
+    note("Launching");
+    phase(IosRunPhase::Running);
+    let started = Instant::now();
+    let quickly = move || started.elapsed() < LAUNCH_FAILURE;
+    if streamed(session, launch, None, quickly, &emit)? {
+        note("The app exited");
+    } else if *simulator {
+        // Ending the console leaves the app open. This fails if it already quit.
+        let _ = xcrun(&["simctl", "terminate", udid, &app.bundle_id], QUICK);
     }
     Ok(())
+}
+
+/// Ends every build and console still attached, when the app quits.
+pub fn stop_all() {
+    stream::kill_all();
 }
 
 /// Building runs the project's scripts, so both paths must be in the workspace.
@@ -203,15 +273,17 @@ pub async fn ios_devices() -> Result<Vec<IosDevice>, String> {
 #[specta::specta]
 pub async fn ios_run(
     app: tauri::AppHandle,
+    window: tauri::Window,
     container: String,
     project: String,
     udid: String,
     simulator: bool,
-    on_phase: Channel<IosRunPhase>,
+    on_event: Channel<IosRunEvent>,
 ) -> Result<(), String> {
     if !cfg!(target_os = "macos") {
         return Err("Running iOS apps needs macOS".to_owned());
     }
+    let session = stream::begin(window.label());
     tauri::async_runtime::spawn_blocking(move || {
         authorize(&app.state::<WorkspaceRegistry>(), [&container, &project])?;
         let target = Target {
@@ -220,11 +292,25 @@ pub async fn ios_run(
             udid,
             simulator,
         };
-        run_app(&target, |phase| {
-            // A closed window only loses the status; the run carries on.
-            let _ = on_phase.send(phase);
+        let result = run_app(&session, &target, |event| {
+            // A closed window only loses the log; the run carries on.
+            let _ = on_event.send(event);
+        });
+        // A stopped step fails, which is not a failed run.
+        result.or_else(|error| {
+            if session.stopped() {
+                Ok(())
+            } else {
+                Err(error)
+            }
         })
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn ios_stop(window: tauri::Window) {
+    stream::stop(window.label());
 }

@@ -227,7 +227,8 @@ export const commands = {
 	shellBgKill: (handle: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("shell_bg_kill", { handle }, options),
 	shellBgList: (options?: InvokeOptions) => __TAURI_INVOKE<BackgroundProcInfo_Serialize[]>("shell_bg_list", undefined, options),
 	iosDevices: (options?: InvokeOptions) => __TAURI_INVOKE<IosDevice_Serialize[]>("ios_devices", undefined, options),
-	iosRun: (container: string, project: string, udid: string, simulator: boolean, onPhase: Channel<IosRunPhase>, options?: InvokeOptions) => __TAURI_INVOKE<null>("ios_run", { container, project, udid, simulator, onPhase }, options),
+	iosRun: (container: string, project: string, udid: string, simulator: boolean, onEvent: Channel<IosRunEvent>, options?: InvokeOptions) => __TAURI_INVOKE<null>("ios_run", { container, project, udid, simulator, onEvent }, options),
+	iosStop: (options?: InvokeOptions) => __TAURI_INVOKE<void>("ios_stop", undefined, options),
 	wslListDistros: (options?: InvokeOptions) => __TAURI_INVOKE<WslDistro[]>("wsl_list_distros", undefined, options),
 	wslDefaultDistro: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("wsl_default_distro", undefined, options),
 	wslHome: (distro: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("wsl_home", { distro }, options),
@@ -1513,7 +1514,9 @@ export type IosDevice_Serialize = {
 	disabledReason: string | null,
 };
 
-export type IosRunPhase = "building" | "launching";
+export type IosRunEvent = { kind: "phase"; phase: IosRunPhase } | { kind: "output"; text: string };
+
+export type IosRunPhase = "building" | "launching" | "running";
 
 export type KeyBinding = KeyBinding_Serialize | KeyBinding_Deserialize;
 

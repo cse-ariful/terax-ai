@@ -59,6 +59,20 @@ impl ProcessGroup {
         }
     }
 
+    /// Asks the group to end, so it can pass the signal on or clean up.
+    /// Windows has no equivalent and kills.
+    pub(crate) fn terminate(&self) {
+        #[cfg(unix)]
+        {
+            let reaped = self.reaped.lock().unwrap();
+            if !*reaped {
+                unsafe { libc::kill(-(self.child.id() as libc::pid_t), libc::SIGTERM) };
+            }
+        }
+        #[cfg(windows)]
+        self.job.terminate();
+    }
+
     pub(crate) fn kill(&self) {
         #[cfg(unix)]
         {

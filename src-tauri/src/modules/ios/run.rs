@@ -8,6 +8,14 @@ const ERROR_LINES: usize = 5;
 pub enum IosRunPhase {
     Building,
     Launching,
+    Running,
+}
+
+#[derive(Clone, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum IosRunEvent {
+    Phase { phase: IosRunPhase },
+    Output { text: String },
 }
 
 #[derive(Debug, PartialEq)]
