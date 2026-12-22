@@ -1,5 +1,8 @@
-import { commands, type IosDevice } from "@/core/commands";
-import { detectIosProject, type IosProject } from "@/features/toolbar/ios/detect";
+import { commands, type IosDevice, type IosRunPhase } from "@/core/commands";
+import {
+  detectIosProject,
+  type IosProject,
+} from "@/features/toolbar/ios/detect";
 import { groupDevices, pickDevice } from "@/features/toolbar/ios/model";
 import { projectFiles } from "@/features/toolbar/ios/projectFiles";
 import type { ToolbarContext } from "@/features/toolbar/registry";
@@ -7,12 +10,15 @@ import { Button } from "@/ui/button";
 import { Icon } from "@/ui/Icon";
 import { MenuItem, MenuLabel, MenuSeparator } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
+import { Spinner } from "@/ui/spinner";
+import { toast } from "@/ui/toast";
 import {
   ArrowDown01Icon,
   PlayIcon,
   SmartPhone01Icon,
   StopIcon,
 } from "@hugeicons/core-free-icons";
+import { Channel } from "@tauri-apps/api/core";
 import {
   createEffect,
   createMemo,
@@ -28,14 +34,30 @@ const BUTTON_CLASS =
 
 const storageKey = (project: string) => `terax.toolbar.ios.device:${project}`;
 
+type RunStatus = {
+  phase: IosRunPhase | "launched" | "failed";
+  project: string;
+  error?: string;
+};
+
+const PHASE_LABEL: Record<RunStatus["phase"], string> = {
+  building: "Building",
+  launching: "Launching",
+  launched: "Launched",
+  failed: "Failed",
+};
+
 export function IosRunControls(props: ToolbarContext) {
   const [devices, setDevices] = createSignal<IosDevice[]>();
   const [failure, setFailure] = createSignal<string>();
   const [picked, setPicked] = createSignal<{ path?: string; udid: string }>();
   const [project, setProject] = createSignal<IosProject | null>(null);
-  const [runningName, setRunningName] = createSignal<string>();
+  const [run, setRun] = createSignal<RunStatus>();
   const [focused, setFocused] = createSignal(0);
-  const running = () => runningName() !== undefined;
+  const busy = () => {
+    const phase = run()?.phase;
+    return phase === "building" || phase === "launching";
+  };
   const groups = createMemo(() => groupDevices(devices() ?? []));
   const projectPath = createMemo(() => project()?.path);
 
@@ -53,7 +75,7 @@ export function IosRunControls(props: ToolbarContext) {
     setPicked({ path, udid });
     if (path) localStorage.setItem(storageKey(path), udid);
   };
-  const status = () =>
+  const listMessage = () =>
     failure() ?? (devices() ? "No devices" : "Loading devices...");
 
   let loading = false;
@@ -79,6 +101,45 @@ export function IosRunControls(props: ToolbarContext) {
   createEffect(projectPath, (path) => {
     if (path) void refresh();
   });
+
+  // A finished result belongs to its project; a build in progress stays visible.
+  const status = () => {
+    const current = run();
+    return current && (busy() || current.project === projectPath())
+      ? current
+      : undefined;
+  };
+
+  let starting = false;
+  async function start() {
+    const target = project();
+    const device = selected();
+    if (!target || !device || starting) return;
+    starting = true;
+    const report = (phase: RunStatus["phase"], error?: string) => {
+      if (active) setRun({ phase, project: target.path, error });
+    };
+    report("building");
+    const phases = new Channel<IosRunPhase>();
+    phases.onmessage = (phase) => {
+      if (starting) report(phase);
+    };
+    try {
+      await commands.iosRun(
+        target.path,
+        target.project,
+        device.udid,
+        device.kind === "simulator",
+        phases,
+      );
+      starting = false;
+      report("launched");
+    } catch (error) {
+      starting = false;
+      report("failed", String(error));
+      toast("Run failed", { description: String(error) });
+    }
+  }
 
   // A project can be generated while the folder stays the same.
   onSettled(() => {
@@ -111,13 +172,26 @@ export function IosRunControls(props: ToolbarContext) {
   );
 
   return (
-    <Show when={project() || running()}>
+    <Show when={project() || busy()}>
       <div class="flex shrink-0 items-center gap-0.5">
-        <Show when={running() && project()?.name !== runningName()}>
-          <span class="max-w-24 truncate px-1 text-xs text-muted-foreground">
-            {runningName()}
-          </span>
-        </Show>
+        <span
+          role="status"
+          title={status()?.error}
+          class={[
+            "flex shrink-0 items-center gap-1.5 text-xs",
+            status() && "px-1.5",
+            status()?.phase === "failed"
+              ? "text-destructive"
+              : "text-muted-foreground",
+          ]}
+        >
+          <Show when={busy()}>
+            <Spinner class="size-3.5" aria-hidden="true" />
+          </Show>
+          <Show when={status()}>
+            {(current) => PHASE_LABEL[current().phase]}
+          </Show>
+        </span>
         <DropdownMenu
           label="Run destination"
           side="bottom"
@@ -148,7 +222,7 @@ export function IosRunControls(props: ToolbarContext) {
           {() => (
             <For
               each={groups()}
-              fallback={<MenuItem disabled>{status()}</MenuItem>}
+              fallback={<MenuItem disabled>{listMessage()}</MenuItem>}
             >
               {(group, index) => (
                 <>
@@ -185,10 +259,10 @@ export function IosRunControls(props: ToolbarContext) {
           variant="ghost"
           size="icon-sm"
           class={BUTTON_CLASS}
-          title={running() ? "Restart" : "Run"}
-          aria-label={running() ? "Restart" : "Run"}
-          disabled={!selected()}
-          onClick={() => setRunningName(project()?.name ?? runningName())}
+          title="Run"
+          aria-label="Run"
+          disabled={!project() || !selected() || busy()}
+          onClick={() => void start()}
         >
           <Icon icon={PlayIcon} size={15} strokeWidth={1.75} />
         </Button>
@@ -196,10 +270,9 @@ export function IosRunControls(props: ToolbarContext) {
           variant="ghost"
           size="icon-sm"
           class={BUTTON_CLASS}
-          title="Stop"
+          title="Stop is not available yet"
           aria-label="Stop"
-          disabled={!running()}
-          onClick={() => setRunningName(undefined)}
+          disabled
         >
           <Icon icon={StopIcon} size={15} strokeWidth={1.75} />
         </Button>

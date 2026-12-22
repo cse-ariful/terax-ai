@@ -22,7 +22,9 @@ pub struct IosDevice {
 }
 
 fn version_key(os: &str) -> Vec<u32> {
-    os.split('.').map(|part| part.parse().unwrap_or(0)).collect()
+    os.split('.')
+        .map(|part| part.parse().unwrap_or(0))
+        .collect()
 }
 
 /// `simctl list devices available --json`, newest iOS first.
@@ -38,7 +40,8 @@ pub fn simulators(json: &[u8]) -> Result<Vec<IosDevice>, String> {
         };
         let os = version.replace('-', ".");
         for device in list.as_array().into_iter().flatten() {
-            let (Some(udid), Some(name)) = (device["udid"].as_str(), device["name"].as_str()) else {
+            let (Some(udid), Some(name)) = (device["udid"].as_str(), device["name"].as_str())
+            else {
                 continue;
             };
             if device["isAvailable"].as_bool() == Some(false) {

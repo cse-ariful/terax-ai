@@ -1,4 +1,10 @@
-export type IosProject = { name: string; path: string };
+export type IosProject = {
+  name: string;
+  /** The workspace or project to build. */
+  path: string;
+  /** The iOS project, which may be the same as `path`. */
+  project: string;
+};
 
 export type ProjectFiles = {
   list: (dir: string) => Promise<readonly string[]>;
@@ -55,7 +61,7 @@ export async function detectIosProject(
     for (const project of projects) {
       const settings = await files.read(join(project, "project.pbxproj"));
       if (settings && IOS_MARKER.test(settings)) {
-        return { name: stem(name), path };
+        return { name: stem(name), path, project };
       }
     }
   }

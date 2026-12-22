@@ -1,4 +1,7 @@
-import { detectIosProject, type ProjectFiles } from "@/features/toolbar/ios/detect";
+import {
+  detectIosProject,
+  type ProjectFiles,
+} from "@/features/toolbar/ios/detect";
 import { describe, expect, test } from "vitest";
 
 const IOS = "SDKROOT = iphoneos;";
@@ -24,7 +27,8 @@ describe("detectIosProject", () => {
       "/w/App",
       files(["App.xcodeproj"], project("App.xcodeproj")),
     );
-    expect(found).toEqual({ name: "App", path: "/w/App/App.xcodeproj" });
+    const path = "/w/App/App.xcodeproj";
+    expect(found).toEqual({ name: "App", path, project: path });
   });
 
   test("prefers the workspace and skips Pods", async () => {
@@ -44,7 +48,9 @@ describe("detectIosProject", () => {
     ["a project in a subfolder", ["ios"], project("ios/App.xcodeproj")],
     ["a Swift package", ["Package.swift"], {}],
   ])("ignores %s", async (_label, entries, contents) => {
-    expect(await detectIosProject("/w/App", files(entries, contents))).toBeNull();
+    expect(
+      await detectIosProject("/w/App", files(entries, contents)),
+    ).toBeNull();
   });
 
   test.each([

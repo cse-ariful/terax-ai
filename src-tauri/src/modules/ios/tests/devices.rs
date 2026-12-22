@@ -26,9 +26,19 @@ fn parse(devices: Vec<Value>) -> Vec<IosDevice> {
 fn explains_why_a_physical_device_is_unusable() {
     for (os, transport, mode, reason) in [
         ("27.2", Some("localNetwork"), "enabled", None),
-        ("16.7", Some("wired"), "enabled", Some("Needs iOS 17 or later")),
+        (
+            "16.7",
+            Some("wired"),
+            "enabled",
+            Some("Needs iOS 17 or later"),
+        ),
         ("27.2", None, "enabled", Some("Not connected")),
-        ("27.2", Some("wired"), "disabled", Some("Developer Mode is off")),
+        (
+            "27.2",
+            Some("wired"),
+            "disabled",
+            Some("Developer Mode is off"),
+        ),
     ] {
         let found = parse(vec![physical_entry(os, transport, mode)]);
         assert_eq!(found[0].disabled_reason.as_deref(), reason, "{os} {mode}");
@@ -51,7 +61,10 @@ fn skips_simulated_entries_and_reads_legacy_keys() {
     });
     let found = parse(vec![simulated, legacy]);
     assert_eq!(found.len(), 1);
-    assert_eq!((found[0].udid.as_str(), found[0].os.as_str()), ("old", "17.5"));
+    assert_eq!(
+        (found[0].udid.as_str(), found[0].os.as_str()),
+        ("old", "17.5")
+    );
 }
 
 #[test]
