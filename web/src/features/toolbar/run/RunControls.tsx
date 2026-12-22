@@ -207,7 +207,7 @@ export function RunControls(props: ToolbarContext) {
   createEffect(projectPath, (path) => {
     if (!path) return;
     refreshDevices();
-    refreshTargets();
+    if (runner()?.eagerTargets) refreshTargets();
   });
 
   const start = () => {

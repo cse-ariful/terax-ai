@@ -1,13 +1,11 @@
-import type {
-  DetectedProject,
-  ProjectFiles,
+import {
+  type DetectedProject,
+  joinPath,
+  type ProjectFiles,
 } from "@/features/toolbar/run/runner";
 
 const IOS_MARKER =
   /\bSDKROOT\s*=\s*"?iphoneos|\bIPHONEOS_DEPLOYMENT_TARGET\s*=|\bSUPPORTED_PLATFORMS\s*=[^;]*iphoneos/;
-
-const join = (dir: string, child: string) =>
-  child.startsWith("/") ? child : `${dir.replace(/\/+$/, "")}/${child}`;
 
 const stem = (name: string) => name.replace(/\.[^.]+$/, "");
 
@@ -43,14 +41,14 @@ export async function detectIosProject(
   files: ProjectFiles,
 ): Promise<DetectedProject | null> {
   for (const name of projectCandidates(folder, await files.list(folder))) {
-    const path = join(folder, name);
+    const path = joinPath(folder, name);
     const projects = name.endsWith(".xcodeproj")
       ? [path]
       : workspaceProjects(
-          (await files.read(join(path, "contents.xcworkspacedata"))) ?? "",
-        ).map((project) => join(folder, project));
+          (await files.read(joinPath(path, "contents.xcworkspacedata"))) ?? "",
+        ).map((project) => joinPath(folder, project));
     for (const project of projects) {
-      const settings = await files.read(join(project, "project.pbxproj"));
+      const settings = await files.read(joinPath(project, "project.pbxproj"));
       if (settings && IOS_MARKER.test(settings)) {
         return { name: stem(name), path, project };
       }

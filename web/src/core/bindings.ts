@@ -2167,7 +2167,7 @@ export type RunDevice_Serialize = {
 
 export type RunEvent = { kind: "phase"; phase: RunPhase } | { kind: "output"; text: string };
 
-export type RunKind = "ios";
+export type RunKind = "ios" | "android";
 
 export type RunMode = "concurrent" | "exclusive";
 

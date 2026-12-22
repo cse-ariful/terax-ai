@@ -79,11 +79,19 @@ pub fn error_summary(output: &str) -> String {
     let mut chosen: Vec<&str> = lines
         .iter()
         .copied()
-        .filter(|line| line.contains("error:"))
+        // Kotlin marks its errors with `e:`.
+        .filter(|line| line.contains("error:") || line.starts_with("e: "))
         .collect();
     chosen.dedup();
     if chosen.is_empty() {
-        chosen = lines[lines.len().saturating_sub(ERROR_LINES)..].to_vec();
+        chosen = match lines.iter().position(|line| *line == "* What went wrong:") {
+            Some(at) => lines[at + 1..]
+                .iter()
+                .copied()
+                .take_while(|line| !line.starts_with("* "))
+                .collect(),
+            None => lines[lines.len().saturating_sub(ERROR_LINES)..].to_vec(),
+        };
     }
     chosen.truncate(ERROR_LINES);
     chosen.join("\n")

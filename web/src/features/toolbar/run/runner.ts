@@ -7,6 +7,9 @@ export type ProjectFiles = {
 
 export type DetectedProject = RunProject & { name: string };
 
+export const joinPath = (dir: string, child: string) =>
+  child.startsWith("/") ? child : `${dir.replace(/\/+$/, "")}/${child}`;
+
 /** A kind of project the toolbar can run. The native side does the running. */
 export type Runner = {
   id: RunKind;
@@ -18,6 +21,8 @@ export type Runner = {
     folder: string,
     files: ProjectFiles,
   ) => Promise<DetectedProject | null>;
+  /** Whether targets are listed on entering the folder, not only on demand. */
+  eagerTargets: boolean;
   /** The simulator or emulator to fall back to when none is booted. */
   prefers?: (device: RunDevice) => boolean;
 };

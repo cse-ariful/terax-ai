@@ -1,9 +1,10 @@
 export type LogFilter = { text: string; errorsOnly: boolean };
 
 // xcodebuild writes "error:" and "** BUILD FAILED **", Swift writes "Fatal error:".
+// Kotlin starts errors with "e:", Gradle with "FAILURE:", logcat with "E/".
 const ERROR =
-  /\berror:|\*\* [A-Z ]+ FAILED \*\*|^Run failed:|due to uncaught exception/i;
-const WARNING = /\bwarning:/i;
+  /\berror:|\*\* [A-Z ]+ FAILED \*\*|^Run failed:|due to uncaught exception|^(?:e: |[EF]\/|FAILURE: |BUILD FAILED)/i;
+const WARNING = /\bwarning:|^(?:w: |W\/)/i;
 
 export function severity(line: string): "error" | "warning" | undefined {
   if (ERROR.test(line)) return "error";

@@ -1,5 +1,6 @@
 //! Builds and runs apps. Each kind of project implements `Runner`.
 
+mod android;
 mod exec;
 mod ios;
 mod stream;
@@ -14,6 +15,7 @@ use crate::modules::workspace::{authorize_spawn_cwd, WorkspaceEnv, WorkspaceRegi
 #[serde(rename_all = "camelCase")]
 pub enum RunKind {
     Ios,
+    Android,
 }
 
 #[derive(Deserialize, specta::Type)]
@@ -82,6 +84,7 @@ trait Runner: Sync {
 fn runner(kind: RunKind) -> &'static dyn Runner {
     match kind {
         RunKind::Ios => &ios::Ios,
+        RunKind::Android => &android::Android,
     }
 }
 

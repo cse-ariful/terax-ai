@@ -7,5 +7,6 @@ export const iosRunner: Runner = {
   target: { one: "Scheme", many: "Schemes" },
   available: () => IS_MAC,
   detect: detectIosProject,
+  eagerTargets: true,
   prefers: (device) => device.name.startsWith("iPhone"),
 };
