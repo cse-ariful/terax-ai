@@ -77,6 +77,7 @@ pub fn devices(
                 "offline" => Some("Offline".to_owned()),
                 _ => None,
             },
+            platform: None,
         });
     let emulators = avds.iter().map(|avd| RunDevice {
         id: avd.clone(),
@@ -85,6 +86,7 @@ pub fn devices(
         is_virtual: true,
         booted: running.iter().any(|(_, name)| name == avd),
         disabled_reason: None,
+        platform: None,
     });
     // Started by another tool: reachable by serial only.
     let unnamed = connected
@@ -103,6 +105,7 @@ pub fn devices(
             is_virtual: false,
             booted: true,
             disabled_reason: None,
+            platform: None,
         });
     physical.chain(emulators).chain(unnamed).collect()
 }

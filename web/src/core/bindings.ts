@@ -232,6 +232,8 @@ export const commands = {
 	runnerTargets: (kind: RunKind, project: RunProject, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("runner_targets", { kind, project }, options),
 	runnerRun: (kind: RunKind, request: RunRequest_Deserialize, onEvent: Channel<RunEvent>, options?: InvokeOptions) => __TAURI_INVOKE<null>("runner_run", { kind, request, onEvent }, options),
 	runnerStop: (options?: InvokeOptions) => __TAURI_INVOKE<void>("runner_stop", undefined, options),
+	/**  Hot reloads the running app, or restarts it with `restart`. */
+	runnerReload: (restart: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("runner_reload", { restart }, options),
 	wslListDistros: (options?: InvokeOptions) => __TAURI_INVOKE<WslDistro[]>("wsl_list_distros", undefined, options),
 	wslDefaultDistro: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("wsl_default_distro", undefined, options),
 	wslHome: (distro: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("wsl_home", { distro }, options),
@@ -2163,6 +2165,8 @@ export type RunDevice_Deserialize = {
 	isVirtual: boolean,
 	booted: boolean,
 	disabledReason?: string | null,
+	/**  Set only by runners that list more than one platform. */
+	platform?: RunPlatform | null,
 };
 
 export type RunDevice_Serialize = {
@@ -2174,15 +2178,20 @@ export type RunDevice_Serialize = {
 	isVirtual: boolean,
 	booted: boolean,
 	disabledReason: string | null,
+	/**  Set only by runners that list more than one platform. */
+	platform: RunPlatform | null,
 };
 
 export type RunEvent = { kind: "phase"; phase: RunPhase } | { kind: "output"; text: string };
 
-export type RunKind = "ios" | "android";
+export type RunKind = "ios" | "android" | "flutter";
 
 export type RunMode = "concurrent" | "exclusive";
 
 export type RunPhase = "building" | "launching" | "running";
+
+/**  Where a project that targets several platforms can run. */
+export type RunPlatform = "ios" | "android" | "macos" | "web";
 
 export type RunProject = {
 	/**  What gets built. */

@@ -1,12 +1,19 @@
-import { commands, type RunDevice } from "@/core/commands";
+import { commands, type RunDevice, type RunPlatform } from "@/core/commands";
 import { DockableBar } from "@/features/toolbar/DockableBar";
 import type { ToolbarContext } from "@/features/toolbar/registry";
 import { createListing } from "@/features/toolbar/run/listing";
-import { groupDevices, pickDevice } from "@/features/toolbar/run/model";
+import {
+  devicesFor,
+  groupDevices,
+  PLATFORM_LABEL,
+  pickDevice,
+} from "@/features/toolbar/run/model";
+import { PlatformTabs } from "@/features/toolbar/run/PlatformTabs";
 import { projectFiles } from "@/features/toolbar/run/projectFiles";
 import { type Detection, detectProject } from "@/features/toolbar/run/runners";
 import {
   type RunStatus,
+  reloadRun,
   run,
   startRun,
   stopRun,
@@ -17,9 +24,11 @@ import { MenuItem, MenuLabel, MenuSeparator } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import {
   ArrowDown01Icon,
+  FlashIcon,
   Layers01Icon,
   PlayIcon,
   Refresh01Icon,
+  RotateClockwiseIcon,
   SmartPhone01Icon,
   StopIcon,
 } from "@hugeicons/core-free-icons";
@@ -127,6 +136,8 @@ export function RunControls(props: ToolbarContext) {
     return (phase && PHASE_LABEL[phase]) || "Run";
   };
   const toggleLog = () => setLogOpen((open) => !open);
+  const reloadable = () =>
+    run()?.phase === "running" && !!run()?.runner.reloadable;
   // A failure explains itself in the log, so show it.
   createEffect(
     () => run()?.phase,
@@ -139,10 +150,11 @@ export function RunControls(props: ToolbarContext) {
 
   const deviceList = createListing<RunDevice>();
   const listedDevices = () => deviceList.at(runner()?.id);
-  const devices = () => listedDevices()?.items;
-  const groups = createMemo(() => groupDevices(devices() ?? []));
-  const listMessage = () =>
-    listedDevices()?.error ?? (devices() ? "No devices" : "Loading devices...");
+  const devices = () => {
+    const items = listedDevices()?.items;
+    return items && devicesFor(items, project()?.platforms);
+  };
+  const platforms = () => project()?.platforms ?? [];
 
   const remembered = () => {
     const path = projectPath();
@@ -155,6 +167,25 @@ export function RunControls(props: ToolbarContext) {
   };
   const selected = () =>
     pickDevice(devices() ?? [], remembered(), runner()?.prefers);
+  // The open tab, until then the selected device's.
+  const [pickedTab, setPickedTab] = createSignal<RunPlatform>();
+  const tab = () => {
+    const open = pickedTab();
+    if (open && platforms().includes(open)) return open;
+    return selected()?.platform ?? platforms()[0];
+  };
+  const groups = createMemo(() => {
+    const shown = tab();
+    const all = devices() ?? [];
+    return groupDevices(
+      shown ? all.filter((device) => device.platform === shown) : all,
+    );
+  });
+  const listMessage = () => {
+    const shown = tab();
+    const none = shown ? `No ${PLATFORM_LABEL[shown]} devices` : "No devices";
+    return listedDevices()?.error ?? (devices() ? none : "Loading devices...");
+  };
   const choose = (id: string) => {
     const path = projectPath();
     const kind = runner()?.id;
@@ -302,12 +333,37 @@ export function RunControls(props: ToolbarContext) {
               fill="currentColor"
             />
           </Button>
+          <Show when={reloadable()}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              class={BUTTON_CLASS}
+              title="Hot reload"
+              aria-label="Hot reload"
+              onClick={() => void reloadRun(false)}
+            >
+              <Icon icon={FlashIcon} size={15} strokeWidth={1.75} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              class={BUTTON_CLASS}
+              title="Hot restart"
+              aria-label="Hot restart"
+              onClick={() => void reloadRun(true)}
+            >
+              <Icon icon={RotateClockwiseIcon} size={15} strokeWidth={1.75} />
+            </Button>
+          </Show>
           <DropdownMenu
             label="Run destination"
             side="bottom"
             align="end"
             class="[--menu-content-max-height:24rem] [--menu-content-min-width:16rem]"
-            onOpen={refreshDevices}
+            onOpen={() => {
+              setPickedTab(undefined);
+              refreshDevices();
+            }}
             trigger={(trigger) => (
               <button
                 type="button"
@@ -339,6 +395,13 @@ export function RunControls(props: ToolbarContext) {
                     onRefresh={refreshDevices}
                   />
                 </div>
+                <Show when={platforms().length > 1}>
+                  <PlatformTabs
+                    platforms={platforms()}
+                    active={tab()}
+                    onSelect={setPickedTab}
+                  />
+                </Show>
                 <For
                   each={groups()}
                   fallback={<Message text={listMessage()} />}

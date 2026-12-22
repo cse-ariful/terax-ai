@@ -1,4 +1,27 @@
-import type { RunDevice } from "@/core/commands";
+import type { RunDevice, RunPlatform } from "@/core/commands";
+
+/** In the order their tabs are shown. */
+export const PLATFORM_LABEL: Record<RunPlatform, string> = {
+  ios: "iOS",
+  android: "Android",
+  macos: "macOS",
+  web: "Web",
+};
+
+/** The devices a project can use, where it says which platforms it targets. */
+export function devicesFor(
+  devices: readonly RunDevice[],
+  platforms?: readonly RunPlatform[],
+): RunDevice[] {
+  return devices.filter(
+    (device) =>
+      !platforms || !device.platform || platforms.includes(device.platform),
+  );
+}
+
+// The computer itself is the last resort: a phone app is meant for a phone.
+const isHost = (device: RunDevice) =>
+  device.platform === "macos" || device.platform === "web";
 
 export type DeviceGroup = { label: string; devices: RunDevice[] };
 
@@ -24,7 +47,8 @@ export function pickDevice(
     usable.find((device) => device.id === remembered) ??
     virtual.find((device) => device.booted) ??
     (prefers && virtual.find(prefers)) ??
-    usable.find((device) => !device.isVirtual) ??
-    virtual[0]
+    usable.find((device) => !device.isVirtual && !isHost(device)) ??
+    virtual[0] ??
+    usable[0]
   );
 }

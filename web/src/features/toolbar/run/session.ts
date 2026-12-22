@@ -100,3 +100,14 @@ export async function stopRun() {
     toast("Could not stop", { description: String(error) });
   }
 }
+
+/** Hot reloads the running app, or restarts it. The log shows the outcome. */
+export async function reloadRun(restart: boolean) {
+  try {
+    await commands.runnerReload(restart);
+  } catch (error) {
+    toast(restart ? "Could not restart" : "Could not reload", {
+      description: String(error),
+    });
+  }
+}

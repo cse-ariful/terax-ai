@@ -10,6 +10,7 @@ function device(id: string, patch: Partial<RunDevice> = {}): RunDevice {
     isVirtual: true,
     booted: false,
     disabledReason: null,
+    platform: null,
     ...patch,
   };
 }

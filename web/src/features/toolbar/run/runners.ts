@@ -1,4 +1,5 @@
 import { androidRunner } from "@/features/toolbar/run/android/runner";
+import { flutterRunner } from "@/features/toolbar/run/flutter/runner";
 import { iosRunner } from "@/features/toolbar/run/ios/runner";
 import type {
   DetectedProject,
@@ -6,7 +7,7 @@ import type {
   Runner,
 } from "@/features/toolbar/run/runner";
 
-const runners: readonly Runner[] = [iosRunner, androidRunner];
+const runners: readonly Runner[] = [flutterRunner, iosRunner, androidRunner];
 
 export type Detection = { runner: Runner; project: DetectedProject };
 

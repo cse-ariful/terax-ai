@@ -37,6 +37,7 @@ pub fn simulators(json: &[u8]) -> Result<Vec<RunDevice>, String> {
                 is_virtual: true,
                 booted: device["state"] == "Booted",
                 disabled_reason: None,
+                platform: None,
             };
             found.push((version_key(&os), simulator));
         }
@@ -117,6 +118,7 @@ fn physical_device(device: &Value) -> Option<RunDevice> {
         is_virtual: false,
         booted: false,
         disabled_reason: disabled_reason.map(str::to_owned),
+        platform: None,
     })
 }
 

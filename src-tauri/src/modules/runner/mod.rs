@@ -2,6 +2,7 @@
 
 mod android;
 mod exec;
+mod flutter;
 mod ios;
 mod stream;
 
@@ -16,6 +17,7 @@ use crate::modules::workspace::{authorize_spawn_cwd, WorkspaceEnv, WorkspaceRegi
 pub enum RunKind {
     Ios,
     Android,
+    Flutter,
 }
 
 #[derive(Deserialize, specta::Type)]
@@ -24,6 +26,16 @@ pub struct RunProject {
     pub path: String,
     /// The app's own project inside it, which may be the same as `path`.
     pub project: String,
+}
+
+/// Where a project that targets several platforms can run.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum RunPlatform {
+    Ios,
+    Android,
+    Macos,
+    Web,
 }
 
 #[derive(Debug, PartialEq, Serialize, specta::Type)]
@@ -37,6 +49,8 @@ pub struct RunDevice {
     pub is_virtual: bool,
     pub booted: bool,
     pub disabled_reason: Option<String>,
+    /// Set only by runners that list more than one platform.
+    pub platform: Option<RunPlatform>,
 }
 
 #[derive(Deserialize, specta::Type)]
@@ -85,6 +99,7 @@ fn runner(kind: RunKind) -> &'static dyn Runner {
     match kind {
         RunKind::Ios => &ios::Ios,
         RunKind::Android => &android::Android,
+        RunKind::Flutter => &flutter::Flutter,
     }
 }
 
@@ -171,4 +186,11 @@ pub async fn runner_run(
 #[specta::specta]
 pub fn runner_stop(window: tauri::Window) {
     stream::stop(window.label());
+}
+
+/// Hot reloads the running app, or restarts it with `restart`.
+#[tauri::command]
+#[specta::specta]
+pub fn runner_reload(window: tauri::Window, restart: bool) -> Result<(), String> {
+    stream::reload(window.label(), restart)
 }

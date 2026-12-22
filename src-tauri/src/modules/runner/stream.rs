@@ -1,6 +1,7 @@
 //! Runs that can be stopped, and children whose output is forwarded live.
 
 use std::io::{self, Read};
+use std::path::PathBuf;
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard, Weak};
@@ -21,6 +22,8 @@ const READER_STACK: usize = 128 * 1024;
 pub struct Session {
     stopped: AtomicBool,
     child: Mutex<Weak<ProcessGroup>>,
+    /// Where a tool that takes reload signals writes its process id.
+    pid_file: Mutex<Option<PathBuf>>,
 }
 
 impl Session {
@@ -30,6 +33,10 @@ impl Session {
 
     fn stop(&self) {
         self.stopped.store(true, Ordering::SeqCst);
+    }
+
+    pub fn set_pid_file(&self, path: PathBuf) {
+        *lock(&self.pid_file) = Some(path);
     }
 }
 
@@ -59,6 +66,40 @@ pub fn stop(owner: &str) {
         .iter()
         .filter(|(label, _)| label == owner)
         .for_each(|(_, session)| session.stop());
+}
+
+/// Signals a window's run to hot reload, or to restart the app.
+pub fn reload(owner: &str, restart: bool) -> Result<(), String> {
+    let pid = lock(&SESSIONS)
+        .iter()
+        .find(|(label, session)| label == owner && !session.stopped())
+        .and_then(|(_, session)| lock(&session.pid_file).clone())
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|text| text.trim().parse::<i32>().ok())
+        // 0 and 1 would signal far more than the run.
+        .filter(|pid| *pid > 1)
+        .ok_or_else(|| "The app is not ready to reload".to_owned())?;
+    signal_reload(pid, restart)
+}
+
+#[cfg(unix)]
+fn signal_reload(pid: i32, restart: bool) -> Result<(), String> {
+    let signal = if restart {
+        libc::SIGUSR2
+    } else {
+        libc::SIGUSR1
+    };
+    // SAFETY: kill takes no pointers.
+    if unsafe { libc::kill(pid, signal) } == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error().to_string())
+    }
+}
+
+#[cfg(not(unix))]
+fn signal_reload(_pid: i32, _restart: bool) -> Result<(), String> {
+    Err("Reloading is not supported on this system".to_owned())
 }
 
 /// Quitting leaves no time to ask nicely.

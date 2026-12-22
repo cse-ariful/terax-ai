@@ -374,6 +374,7 @@ command_group!(
         modules::runner::runner_targets,
         modules::runner::runner_run,
         modules::runner::runner_stop,
+        modules::runner::runner_reload,
         workspace::wsl_list_distros,
         workspace::wsl_default_distro,
         workspace::ipc::wsl_home,

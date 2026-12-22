@@ -1,11 +1,20 @@
-import type { RunDevice, RunKind, RunProject } from "@/core/commands";
+import type {
+  RunDevice,
+  RunKind,
+  RunPlatform,
+  RunProject,
+} from "@/core/commands";
 
 export type ProjectFiles = {
   list: (dir: string) => Promise<readonly string[]>;
   read: (path: string) => Promise<string | null>;
 };
 
-export type DetectedProject = RunProject & { name: string };
+export type DetectedProject = RunProject & {
+  name: string;
+  /** The platforms a cross-platform project has folders for. */
+  platforms?: RunPlatform[];
+};
 
 export const joinPath = (dir: string, child: string) =>
   child.startsWith("/") ? child : `${dir.replace(/\/+$/, "")}/${child}`;
@@ -25,4 +34,6 @@ export type Runner = {
   eagerTargets: boolean;
   /** The simulator or emulator to fall back to when none is booted. */
   prefers?: (device: RunDevice) => boolean;
+  /** Whether a running app takes hot reload and restart. */
+  reloadable?: boolean;
 };

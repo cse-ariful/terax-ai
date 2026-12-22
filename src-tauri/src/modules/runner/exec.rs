@@ -80,7 +80,10 @@ pub fn error_summary(output: &str) -> String {
         .iter()
         .copied()
         // Kotlin marks its errors with `e:`.
-        .filter(|line| line.contains("error:") || line.starts_with("e: "))
+        // Dart writes `Error:` after the position.
+        .filter(|line| {
+            line.contains("error:") || line.contains(": Error:") || line.starts_with("e: ")
+        })
         .collect();
     chosen.dedup();
     if chosen.is_empty() {

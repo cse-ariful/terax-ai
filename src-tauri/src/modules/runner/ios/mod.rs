@@ -77,6 +77,17 @@ fn xcrun(args: &[&str], timeout: Duration) -> Result<Vec<u8>, String> {
     tool(XCRUN, args, timeout, None)
 }
 
+/// Boots the simulator if it is not already, and shows the Simulator app.
+pub(super) fn boot_simulator(udid: &str, cancelled: &dyn Fn() -> bool) -> Result<(), String> {
+    tool(
+        XCRUN,
+        &["simctl", "bootstatus", udid, "-b"],
+        SLOW,
+        Some(cancelled),
+    )?;
+    tool("/usr/bin/open", &["-a", "Simulator"], QUICK, Some(cancelled)).map(drop)
+}
+
 fn list_devices() -> Result<Vec<RunDevice>, String> {
     std::thread::scope(|scope| {
         let physical = scope.spawn(|| {
@@ -168,8 +179,7 @@ fn run_app(session: &Session, request: &RunRequest, emit: &dyn Fn(RunEvent)) -> 
     phase(RunPhase::Launching);
     note("Installing");
     let launch: &[&str] = if *simulator {
-        step(&["simctl", "bootstatus", udid, "-b"])?;
-        tool("/usr/bin/open", &["-a", "Simulator"], QUICK, Some(&stopped))?;
+        boot_simulator(udid, &stopped)?;
         step(&["simctl", "install", udid, &app.path])?;
         &[
             "simctl",

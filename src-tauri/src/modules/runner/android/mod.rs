@@ -96,7 +96,7 @@ impl Runner for Android {
     }
 }
 
-fn var(name: &str) -> Option<String> {
+pub(super) fn var(name: &str) -> Option<String> {
     server_env_overlay()
         .get(name)
         .cloned()
@@ -108,12 +108,12 @@ fn text(output: Vec<u8>) -> String {
     String::from_utf8_lossy(&output).into_owned()
 }
 
-struct Sdk {
-    root: PathBuf,
+pub(super) struct Sdk {
+    pub(super) root: PathBuf,
 }
 
 impl Sdk {
-    fn find() -> Result<Self, String> {
+    pub(super) fn find() -> Result<Self, String> {
         let installed = var("HOME").map(|home| format!("{home}/Library/Android/sdk"));
         ["ANDROID_HOME", "ANDROID_SDK_ROOT"]
             .into_iter()
@@ -261,7 +261,7 @@ fn start_emulator(sdk: &Sdk, avd: &str) -> Result<Child, String> {
 }
 
 /// The serial of the named emulator, started first if it is not running.
-fn emulator_serial(
+pub(super) fn emulator_serial(
     sdk: &Sdk,
     avd: &str,
     session: &Session,
