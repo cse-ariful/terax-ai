@@ -400,7 +400,7 @@ fn empty_store_boot_creates_a_default_space_and_terminal() {
     boot_workspace(&mut workspace, launch("D:/work")).unwrap();
     assert_eq!(workspace.active_id.as_deref(), Some(DEFAULT_SPACE_ID));
     let space = &workspace.spaces[0];
-    assert_eq!(space.meta.name, "Default");
+    assert_eq!(space.meta.name, "Space 1");
     assert_eq!(space.meta.root.as_deref(), Some("D:/work"));
     assert_eq!(terminal(&space.tabs[0]).cwd.as_deref(), Some("D:/work"));
     assert_eq!(space.active_tab_id, Some(space.tabs[0].id));
