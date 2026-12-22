@@ -4,7 +4,6 @@ import {
   type IosProject,
 } from "@/features/toolbar/ios/detect";
 import { groupDevices, pickDevice } from "@/features/toolbar/ios/model";
-import { LogPanel } from "@/features/toolbar/ios/LogPanel";
 import { projectFiles } from "@/features/toolbar/ios/projectFiles";
 import {
   run,
@@ -30,10 +29,17 @@ import {
   createMemo,
   createSignal,
   For,
+  lazy,
+  Loading,
   onCleanup,
   onSettled,
   Show,
 } from "solid-js";
+
+// Loaded on first open, with the editor code it builds on.
+const LogPanel = lazy(() => import("@/features/toolbar/ios/LogPanel"), {
+  export: "LogPanel",
+});
 
 const BUTTON_CLASS =
   "shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground";
@@ -175,7 +181,9 @@ export function IosRunControls(props: ToolbarContext) {
   return (
     <>
       <Show when={logOpen()}>
-        <LogPanel title="Run log" onClose={() => setLogOpen(false)} />
+        <Loading>
+          <LogPanel title="Run log" onClose={() => setLogOpen(false)} />
+        </Loading>
       </Show>
       <Show when={project() || inProgress()}>
         <div class="flex shrink-0 items-center gap-0.5">

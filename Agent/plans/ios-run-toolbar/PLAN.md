@@ -53,7 +53,8 @@
   Answered (2026-12-22): Accept all
 
 ## Requirement changes
-- 2026-12-22: user asked for logs in a floating bottom panel opened from the build status, replacing the log tab of Q-7 (AC-25 to AC-27, P4.T3, P6.T2). `ios_run` now streams build output and the app console, and stays open while the app runs, so the status shows Running and Finished. Quitting Terax ends it (AC-23). The panel keeps 1 MiB and has no search.
+- 2026-12-22: user asked for logs in a floating bottom panel opened from the build status, replacing the log tab of Q-7 (AC-25 to AC-27, P4.T3, P6.T2). `ios_run` now streams build output and the app console, and stays open while the app runs, so the status shows Running and Finished. Quitting Terax ends it (AC-23). The panel keeps 1 MiB.
+- 2026-12-22: user asked for search and filtering in the log panel. It is now a read-only CodeMirror view with find, a line filter, errors only, colored errors and warnings, wrap, jump to latest and clear.
 - 2026-12-22: user asked to wire Run only, with a build status. Added `ios_run` (build, install, launch) with Building, Launching, Launched and Failed. The scheme is the one named like the project, else the first; no chooser yet. Stop, the log tab and exit detection are not done, so Stop is disabled. A run is not ended when Terax quits (AC-23 open).
 - 2026-12-22: user asked to wire real devices. Added the `ios_devices` command (`modules/ios/`), `toolbar/ios/model.ts` and tests; deleted the mock. Covers AC-10 to AC-14 and the device parts of P3, P4.T2, P4.T4 and P5. bindings.ts was edited by hand. Nothing has been run.
 - 2026-12-22: user asked for the controls to show only in an iOS project folder. Detection is now in the frontend (`toolbar/ios/detect.ts`, existing fs commands), replacing the Rust `detect.rs` and `ios_detect` planned in DESIGN.md. It affects the TC-1 parts of P3.T1, P3.T2, P4.T2 and the detection part of P5. Code and test written, not run.

@@ -1,14 +1,23 @@
 import { writeClipboardText } from "@/core/textClipboard";
+import { createTerminalVisualSettings } from "@/features/terminal/terminalSettings";
+import type { LogFilter } from "@/features/toolbar/ios/logFilter";
+import { createLogView } from "@/features/toolbar/ios/logView";
 import { runLog } from "@/features/toolbar/ios/session";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/Icon";
 import { toast } from "@/ui/toast";
-import { Cancel01Icon, Copy01Icon } from "@hugeicons/core-free-icons";
+import {
+  Alert02Icon,
+  ArrowDownDoubleIcon,
+  Cancel01Icon,
+  Copy01Icon,
+  Delete02Icon,
+  Search01Icon,
+  TextWrapIcon,
+} from "@hugeicons/core-free-icons";
 import { Portal } from "@solidjs/web";
 import { createSignal, onSettled, Show } from "solid-js";
 
-/** How close to the end still counts as following the output. */
-const FOLLOW_SLACK = 24;
 const HEIGHT_KEY = "terax.toolbar.ios.logHeight";
 const DEFAULT_HEIGHT = 288;
 const MIN_HEIGHT = 120;
@@ -16,63 +25,73 @@ const MIN_HEIGHT = 120;
 const MAX_SHARE = 0.8;
 const KEY_STEP = 24;
 
-function LogText() {
-  const [dropped, setDropped] = createSignal(runLog.dropped());
-  let view!: HTMLDivElement;
-  let text!: HTMLPreElement;
-  let following = true;
-  const scrollToEnd = () => {
-    // An open menu closes on any scroll outside it.
-    if (!document.querySelector("[data-menu-panel]"))
-      view.scrollTop = view.scrollHeight;
-  };
+function Tool(props: {
+  label: string;
+  icon: typeof Copy01Icon;
+  pressed?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      title={props.label}
+      aria-label={props.label}
+      aria-pressed={
+        props.pressed === undefined
+          ? undefined
+          : props.pressed
+            ? "true"
+            : "false"
+      }
+      class="aria-pressed:bg-accent aria-pressed:text-foreground"
+      onClick={() => props.onClick()}
+    >
+      <Icon icon={props.icon} size={13} strokeWidth={1.75} />
+    </Button>
+  );
+}
 
-  // Text nodes are appended directly, so output never re-renders what is shown.
+type LogView = ReturnType<typeof createLogView>;
+
+// A child of the portal, so its element exists by the time it settles.
+function LogOutput(props: { onView: (view: LogView) => void }) {
+  // Unscaled, because the editor theme applies the app zoom itself.
+  const { font } = createTerminalVisualSettings(false);
+  let host!: HTMLDivElement;
   onSettled(() => {
-    text.append(...runLog.chunks);
-    // Fires once on observing, then whenever the panel is resized.
-    const resized = new ResizeObserver(() => {
-      if (following) scrollToEnd();
-    });
-    resized.observe(view);
-    const unsubscribe = runLog.subscribe((chunk, removed) => {
-      if (chunk === null) text.replaceChildren();
-      else text.append(chunk);
-      for (let i = 0; i < removed; i += 1) text.firstChild?.remove();
-      setDropped(runLog.dropped());
-      if (following) scrollToEnd();
-    });
-    return () => {
-      resized.disconnect();
-      unsubscribe();
-    };
+    const view = createLogView(host, runLog);
+    props.onView(view);
+    return view.destroy;
   });
-
   return (
     <div
-      ref={view}
-      class="min-h-0 flex-1 overflow-auto px-3 py-2"
-      onScroll={() => {
-        following =
-          view.scrollHeight - view.scrollTop - view.clientHeight < FOLLOW_SLACK;
+      ref={host}
+      style={{
+        "--editor-font-size": `${font().size}px`,
+        "--run-log-font": font().family,
       }}
-    >
-      <Show when={dropped()}>
-        <p class="pb-1 text-[11px] text-muted-foreground">
-          Older output was dropped.
-        </p>
-      </Show>
-      <pre
-        ref={text}
-        class="whitespace-pre-wrap break-words font-mono text-[11px] leading-4 select-text"
-      />
-    </div>
+      class="zoom-exempt min-h-0 flex-1"
+    />
   );
 }
 
 export function LogPanel(props: { title: string; onClose: () => void }) {
+  let log: LogView | undefined;
+  const [filter, setFilter] = createSignal<LogFilter>({
+    text: "",
+    errorsOnly: false,
+  });
+  const [wrap, setWrap] = createSignal(true);
+  const [dropped, setDropped] = createSignal(runLog.dropped());
+  onSettled(() => runLog.subscribe(() => setDropped(runLog.dropped())));
+  const applyFilter = (next: LogFilter) => {
+    setFilter(next);
+    log?.setFilter(next);
+  };
+
   const copy = () =>
-    void writeClipboardText(runLog.chunks.join("")).then(
+    void writeClipboardText(log?.text() ?? "").then(
       () => toast("Log copied"),
       (error) => toast("Could not copy", { description: String(error) }),
     );
@@ -104,10 +123,17 @@ export function LogPanel(props: { title: string; onClose: () => void }) {
         ref={panel}
         style={{ height: `${height()}px` }}
         aria-label="Run log"
+        data-run-log=""
         tabindex={-1}
         class="order-last flex max-h-[80%] shrink-0 flex-col overflow-hidden border-t border-border bg-card text-card-foreground"
         onKeyDown={(event) => {
+          // The find bar and the filter box handle their own keys first.
+          if (event.defaultPrevented) return;
           if (event.key === "Escape") props.onClose();
+          if (event.key === "f" && event.metaKey) {
+            event.preventDefault();
+            log?.find();
+          }
         }}
       >
         {/* biome-ignore lint/a11y/useSemanticElements: an hr cannot be a focusable resize handle. */}
@@ -147,26 +173,65 @@ export function LogPanel(props: { title: string; onClose: () => void }) {
         />
         <header class="flex h-8 shrink-0 items-center gap-2 border-b border-border pr-1 pl-3 text-xs">
           <span class="min-w-0 flex-1 truncate font-medium">{props.title}</span>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            title="Copy all"
-            aria-label="Copy all"
-            onClick={copy}
-          >
-            <Icon icon={Copy01Icon} size={13} strokeWidth={1.75} />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            title="Close"
-            aria-label="Close run log"
+          <input
+            type="search"
+            value={filter().text}
+            placeholder="Filter lines"
+            aria-label="Filter lines"
+            spellcheck={false}
+            class="h-6 w-44 min-w-0 rounded-md border border-border bg-background px-2 text-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring"
+            onInput={(event) =>
+              applyFilter({ ...filter(), text: event.currentTarget.value })
+            }
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || !event.currentTarget.value) return;
+              event.preventDefault();
+              event.currentTarget.value = "";
+              applyFilter({ ...filter(), text: "" });
+            }}
+          />
+          <Tool
+            label="Errors only"
+            icon={Alert02Icon}
+            pressed={filter().errorsOnly}
+            onClick={() =>
+              applyFilter({ ...filter(), errorsOnly: !filter().errorsOnly })
+            }
+          />
+          <Tool label="Find" icon={Search01Icon} onClick={() => log?.find()} />
+          <Tool
+            label="Wrap lines"
+            icon={TextWrapIcon}
+            pressed={wrap()}
+            onClick={() => {
+              const next = !wrap();
+              setWrap(next);
+              log?.setWrap(next);
+            }}
+          />
+          <Tool
+            label="Jump to latest"
+            icon={ArrowDownDoubleIcon}
+            onClick={() => log?.jumpToEnd()}
+          />
+          <Tool label="Clear" icon={Delete02Icon} onClick={runLog.clear} />
+          <Tool label="Copy shown lines" icon={Copy01Icon} onClick={copy} />
+          <Tool
+            label="Close run log"
+            icon={Cancel01Icon}
             onClick={() => props.onClose()}
-          >
-            <Icon icon={Cancel01Icon} size={13} strokeWidth={1.75} />
-          </Button>
+          />
         </header>
-        <LogText />
+        <Show when={dropped()}>
+          <p class="px-3 py-1 text-[11px] text-muted-foreground">
+            Older output was dropped.
+          </p>
+        </Show>
+        <LogOutput
+          onView={(view) => {
+            log = view;
+          }}
+        />
       </section>
     </Portal>
   );

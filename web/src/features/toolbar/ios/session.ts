@@ -70,7 +70,7 @@ export async function startRun(target: IosProject, device: IosDevice) {
     settled = true;
     if (stopped === id) return reportStopped();
     if (id !== latest) return;
-    runLog.push(`\n${String(error)}\n`);
+    runLog.push(`\nRun failed: ${String(error)}\n`);
     report("failed", String(error));
     toast("Run failed", { description: String(error) });
   }
