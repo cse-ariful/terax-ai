@@ -1,0 +1,136 @@
+{
+  "ac": "AC-16..AC-18, AC-21, AC-22",
+  "description": "Run state sequences",
+  "source": "authored 2026-12-22, awaiting user confirmation",
+  "confirmed": false,
+  "cases": [
+    {
+      "id": "EX-21",
+      "input": {
+        "initial": "idle",
+        "events": [
+          "run",
+          "buildOk",
+          "launched",
+          "appExited"
+        ]
+      },
+      "output": {
+        "states": [
+          "building",
+          "launching",
+          "running",
+          "idle"
+        ]
+      }
+    },
+    {
+      "id": "EX-22",
+      "input": {
+        "initial": "idle",
+        "events": [
+          "run",
+          "buildFailed"
+        ]
+      },
+      "output": {
+        "states": [
+          "building",
+          "failed"
+        ]
+      }
+    },
+    {
+      "id": "EX-23",
+      "input": {
+        "initial": "idle",
+        "events": [
+          "run",
+          "buildOk",
+          "launchFailed"
+        ]
+      },
+      "output": {
+        "states": [
+          "building",
+          "launching",
+          "failed"
+        ]
+      }
+    },
+    {
+      "id": "EX-24",
+      "input": {
+        "initial": "idle",
+        "events": [
+          "run",
+          "stop"
+        ]
+      },
+      "output": {
+        "states": [
+          "building",
+          "idle"
+        ]
+      }
+    },
+    {
+      "id": "EX-25",
+      "input": {
+        "initial": "idle",
+        "events": [
+          "run",
+          "buildOk",
+          "launched",
+          "stop"
+        ]
+      },
+      "output": {
+        "states": [
+          "building",
+          "launching",
+          "running",
+          "idle"
+        ]
+      }
+    },
+    {
+      "id": "EX-26",
+      "input": {
+        "initial": "idle",
+        "events": [
+          "run",
+          "run",
+          "staleBuildFailed",
+          "buildOk"
+        ]
+      },
+      "output": {
+        "states": [
+          "building",
+          "building",
+          "building",
+          "launching"
+        ]
+      }
+    },
+    {
+      "id": "EX-27",
+      "input": {
+        "initial": "idle",
+        "events": [
+          "run",
+          "buildFailed",
+          "run"
+        ]
+      },
+      "output": {
+        "states": [
+          "building",
+          "failed",
+          "building"
+        ]
+      }
+    }
+  ]
+}

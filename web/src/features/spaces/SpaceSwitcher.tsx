@@ -5,7 +5,7 @@ import type {
 } from "@/core/commands";
 import type { TabAgents } from "@/features/tabs";
 import { Icon } from "@/ui/Icon";
-import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import {
   createEffect,
   createSignal,
@@ -63,7 +63,7 @@ export function SpaceSwitcher(props: SpaceSwitcherProps) {
             {current()?.name}
           </span>
           <Icon
-            icon={ArrowRight01Icon}
+            icon={ArrowDown01Icon}
             size={14}
             strokeWidth={1.75}
             class="shrink-0 opacity-65"

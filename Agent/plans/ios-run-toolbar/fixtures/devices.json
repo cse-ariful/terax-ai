@@ -1,0 +1,164 @@
+{
+  "ac": "AC-11..AC-13",
+  "description": "Default device and disabled reasons",
+  "source": "authored 2026-12-22, awaiting user confirmation",
+  "confirmed": false,
+  "cases": [
+    {
+      "id": "EX-13",
+      "input": {
+        "devices": [
+          {
+            "name": "iPhone 16",
+            "kind": "simulator",
+            "os": "18.6",
+            "booted": true
+          },
+          {
+            "name": "iPhone 17",
+            "kind": "simulator",
+            "os": "27.0",
+            "booted": false
+          }
+        ],
+        "remembered": "iPhone 17"
+      },
+      "output": {
+        "selected": "iPhone 17"
+      }
+    },
+    {
+      "id": "EX-14",
+      "input": {
+        "devices": [
+          {
+            "name": "iPhone 16",
+            "kind": "simulator",
+            "os": "18.6",
+            "booted": true
+          },
+          {
+            "name": "iPhone 17",
+            "kind": "simulator",
+            "os": "27.0",
+            "booted": false
+          }
+        ],
+        "remembered": "Gone"
+      },
+      "output": {
+        "selected": "iPhone 16"
+      }
+    },
+    {
+      "id": "EX-15",
+      "input": {
+        "devices": [
+          {
+            "name": "iPad Air",
+            "kind": "simulator",
+            "os": "27.0",
+            "booted": false
+          },
+          {
+            "name": "iPhone 16",
+            "kind": "simulator",
+            "os": "18.6",
+            "booted": false
+          },
+          {
+            "name": "iPhone 17",
+            "kind": "simulator",
+            "os": "27.0",
+            "booted": false
+          }
+        ],
+        "remembered": null
+      },
+      "output": {
+        "selected": "iPhone 17"
+      }
+    },
+    {
+      "id": "EX-16",
+      "input": {
+        "devices": [
+          {
+            "name": "My iPhone",
+            "kind": "physical",
+            "os": "27.2"
+          }
+        ],
+        "remembered": null
+      },
+      "output": {
+        "selected": "My iPhone"
+      }
+    },
+    {
+      "id": "EX-17",
+      "input": {
+        "devices": [],
+        "remembered": null
+      },
+      "output": {
+        "selected": null,
+        "label": "No devices",
+        "runEnabled": false
+      }
+    },
+    {
+      "id": "EX-18",
+      "input": {
+        "devices": [
+          {
+            "name": "My iPhone",
+            "kind": "physical",
+            "os": "16.7"
+          }
+        ],
+        "remembered": null
+      },
+      "output": {
+        "selected": null,
+        "disabledReason": "Needs iOS 17 or later"
+      }
+    },
+    {
+      "id": "EX-19",
+      "input": {
+        "devices": [
+          {
+            "name": "My iPhone",
+            "kind": "physical",
+            "os": "27.2",
+            "reachable": false
+          }
+        ],
+        "remembered": null
+      },
+      "output": {
+        "selected": null,
+        "disabledReason": "Not connected"
+      }
+    },
+    {
+      "id": "EX-20",
+      "input": {
+        "devices": [
+          {
+            "name": "My iPhone",
+            "kind": "physical",
+            "os": "27.2",
+            "developerMode": false
+          }
+        ],
+        "remembered": null
+      },
+      "output": {
+        "selected": null,
+        "disabledReason": "Developer Mode is off"
+      }
+    }
+  ]
+}

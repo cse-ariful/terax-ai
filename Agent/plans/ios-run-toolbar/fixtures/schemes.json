@@ -1,0 +1,83 @@
+{
+  "ac": "AC-8, AC-9",
+  "description": "Scheme chooser and default",
+  "source": "authored 2026-12-22, awaiting user confirmation",
+  "confirmed": false,
+  "cases": [
+    {
+      "id": "EX-8",
+      "input": {
+        "project": "App",
+        "schemes": [
+          "App"
+        ],
+        "remembered": null
+      },
+      "output": {
+        "chooser": false,
+        "selected": "App"
+      }
+    },
+    {
+      "id": "EX-9",
+      "input": {
+        "project": "App",
+        "schemes": [
+          "App",
+          "AppStaging"
+        ],
+        "remembered": null
+      },
+      "output": {
+        "chooser": true,
+        "selected": "App"
+      }
+    },
+    {
+      "id": "EX-10",
+      "input": {
+        "project": "App",
+        "schemes": [
+          "App",
+          "AppStaging"
+        ],
+        "remembered": "AppStaging"
+      },
+      "output": {
+        "chooser": true,
+        "selected": "AppStaging"
+      }
+    },
+    {
+      "id": "EX-11",
+      "input": {
+        "project": "Shop",
+        "schemes": [
+          "Beta",
+          "Admin"
+        ],
+        "remembered": "Gone"
+      },
+      "output": {
+        "chooser": true,
+        "selected": "Admin"
+      }
+    },
+    {
+      "id": "EX-12",
+      "input": {
+        "project": "App",
+        "schemes": [
+          "App:app",
+          "Alamofire:framework",
+          "AppTests:xctest"
+        ],
+        "remembered": null
+      },
+      "output": {
+        "chooser": false,
+        "selected": "App"
+      }
+    }
+  ]
+}

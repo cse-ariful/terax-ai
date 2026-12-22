@@ -107,6 +107,11 @@ export function shellShortcutDisabled(
   if (id.startsWith("editor.")) return activeTab?.kind !== "editor";
   const inTerminal = () =>
     isTerminalSurfaceTarget(event.target ?? document.activeElement);
+  // The run log has its own find.
+  if (id === "search.focus") {
+    const target = event.target;
+    return target instanceof Element && !!target.closest("[data-run-log]");
+  }
   if (id === "ai.askSelection") {
     return shouldDisableAskSelection(
       event,

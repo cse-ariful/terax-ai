@@ -1,0 +1,96 @@
+{
+  "ac": "AC-3..AC-6",
+  "description": "Project detection in the current folder",
+  "source": "authored 2026-12-22, awaiting user confirmation",
+  "confirmed": false,
+  "cases": [
+    {
+      "id": "EX-1",
+      "input": {
+        "folder": "App",
+        "entries": [
+          "App.xcodeproj:ios"
+        ]
+      },
+      "output": {
+        "selected": "App.xcodeproj"
+      }
+    },
+    {
+      "id": "EX-2",
+      "input": {
+        "folder": "App",
+        "entries": [
+          "App.xcworkspace:ios",
+          "App.xcodeproj:ios",
+          "Pods"
+        ]
+      },
+      "output": {
+        "selected": "App.xcworkspace"
+      }
+    },
+    {
+      "id": "EX-3",
+      "input": {
+        "folder": "Tool",
+        "entries": [
+          "Tool.xcodeproj:macos"
+        ]
+      },
+      "output": {
+        "selected": null
+      }
+    },
+    {
+      "id": "EX-4",
+      "input": {
+        "folder": "repo",
+        "entries": [
+          "ios/App.xcodeproj:ios"
+        ]
+      },
+      "output": {
+        "selected": null
+      }
+    },
+    {
+      "id": "EX-5",
+      "input": {
+        "folder": "Lib",
+        "entries": [
+          "Package.swift"
+        ]
+      },
+      "output": {
+        "selected": null
+      }
+    },
+    {
+      "id": "EX-6",
+      "input": {
+        "folder": "Shop",
+        "entries": [
+          "Demo.xcodeproj:ios",
+          "Shop.xcodeproj:ios"
+        ]
+      },
+      "output": {
+        "selected": "Shop.xcodeproj"
+      }
+    },
+    {
+      "id": "EX-7",
+      "input": {
+        "folder": "work",
+        "entries": [
+          "beta.xcodeproj:ios",
+          "Alpha.xcodeproj:ios"
+        ]
+      },
+      "output": {
+        "selected": "Alpha.xcodeproj"
+      }
+    }
+  ]
+}

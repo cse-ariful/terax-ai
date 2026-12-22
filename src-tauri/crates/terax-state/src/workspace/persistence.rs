@@ -456,6 +456,8 @@ fn fresh_tab_cwd(
     })
 }
 
+const DEFAULT_SPACE_NAME: &str = "Space 1";
+
 pub fn boot_workspace(
     workspace: &mut Workspace,
     options: BootOptions,
@@ -474,7 +476,7 @@ pub fn boot_workspace(
         let id = DEFAULT_SPACE_ID.to_owned();
         let meta = SpaceMeta {
             id: id.clone(),
-            name: "Default".to_owned(),
+            name: DEFAULT_SPACE_NAME.to_owned(),
             root: explicit_launch_dir
                 .clone()
                 .or_else(|| launch_dir.clone())
@@ -497,6 +499,14 @@ pub fn boot_workspace(
             tab_mru: Vec::new(),
             persisted_active_tab_id: None,
         });
+    }
+    // Earlier releases named the first space "Default".
+    if let Some(space) = workspace
+        .spaces
+        .iter_mut()
+        .find(|space| space.meta.id == DEFAULT_SPACE_ID && space.meta.name == "Default")
+    {
+        space.meta.name = DEFAULT_SPACE_NAME.to_owned();
     }
     if let Some(cwd) = &explicit_launch_dir {
         let active_is_local = workspace.spaces.iter().any(|space| {

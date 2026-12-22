@@ -1,18 +1,17 @@
-import type { SearchTarget } from "@/core/searchTarget";
 import { WindowControls } from "@/app/WindowControls";
 import type { AgentEntity, AgentsSummary } from "@/core/commands";
+import { IS_MAC, USE_CUSTOM_WINDOW_CONTROLS } from "@/core/platform";
+import type { SearchTarget } from "@/core/searchTarget";
 import { NotificationBell } from "@/features/header/NotificationBell";
-import {
-  SearchInline,
-} from "@/features/header/SearchInline";
+import { SearchInline } from "@/features/header/SearchInline";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/Icon";
 import {
   CommandIcon,
   Settings01Icon,
   SidebarLeftIcon,
+  SidebarRightIcon,
 } from "@hugeicons/core-free-icons";
-import { IS_MAC, USE_CUSTOM_WINDOW_CONTROLS } from "@/core/platform";
 import { type Accessor, createSignal, type Element, onSettled } from "solid-js";
 
 type Props = {
@@ -24,6 +23,11 @@ type Props = {
   agents?: AgentsSummary;
   agentEntities?: readonly AgentEntity[];
   spaceSwitcher?: Element;
+  extensions?: Element;
+  /** Makes room beside a crowded toolbar. */
+  collapseSearch?: boolean;
+  rightPanelOpen?: boolean;
+  onToggleRightPanel?: () => void;
   renderTabs: (compact: Accessor<boolean>) => Element;
   searchTarget?: SearchTarget | null;
   searchShortcut?: string;
@@ -99,9 +103,10 @@ export function Header(props: Props) {
         <div data-tauri-drag-region="" class="h-full min-w-2 flex-1" />
       </div>
 
+      {props.extensions}
       <SearchInline
         target={props.searchTarget}
-        compact={compact()}
+        compact={compact() || !!props.collapseSearch}
         shortcut={props.searchShortcut}
         registerFocus={props.registerSearchFocus}
       />
@@ -115,6 +120,17 @@ export function Header(props: Props) {
         aria-label="Settings"
       >
         <Icon icon={Settings01Icon} size={15} strokeWidth={1.75} />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        class="shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground aria-pressed:text-foreground"
+        onClick={() => props.onToggleRightPanel?.()}
+        title="Toggle right panel"
+        aria-label="Toggle right panel"
+        aria-pressed={props.rightPanelOpen ? "true" : "false"}
+      >
+        <Icon icon={SidebarRightIcon} size={18} strokeWidth={1.75} />
       </Button>
       {USE_CUSTOM_WINDOW_CONTROLS && (
         <>
