@@ -1,25 +1,8 @@
-use serde::Serialize;
 use serde_json::Value;
 
+use super::super::RunDevice;
+
 const MIN_PHYSICAL_MAJOR: u32 = 17;
-
-#[derive(Debug, PartialEq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub enum IosDeviceKind {
-    Simulator,
-    Physical,
-}
-
-#[derive(Debug, PartialEq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct IosDevice {
-    pub udid: String,
-    pub name: String,
-    pub kind: IosDeviceKind,
-    pub os: String,
-    pub booted: bool,
-    pub disabled_reason: Option<String>,
-}
 
 fn version_key(os: &str) -> Vec<u32> {
     os.split('.')
@@ -28,7 +11,7 @@ fn version_key(os: &str) -> Vec<u32> {
 }
 
 /// `simctl list devices available --json`, newest iOS first.
-pub fn simulators(json: &[u8]) -> Result<Vec<IosDevice>, String> {
+pub fn simulators(json: &[u8]) -> Result<Vec<RunDevice>, String> {
     let root: Value = serde_json::from_slice(json).map_err(|e| e.to_string())?;
     let runtimes = root["devices"]
         .as_object()
@@ -47,22 +30,22 @@ pub fn simulators(json: &[u8]) -> Result<Vec<IosDevice>, String> {
             if device["isAvailable"].as_bool() == Some(false) {
                 continue;
             }
-            found.push(IosDevice {
-                udid: udid.to_owned(),
+            let simulator = RunDevice {
+                id: udid.to_owned(),
                 name: name.to_owned(),
-                kind: IosDeviceKind::Simulator,
-                os: os.clone(),
+                group: format!("Simulators, iOS {os}"),
+                is_virtual: true,
                 booted: device["state"] == "Booted",
                 disabled_reason: None,
-            });
+            };
+            found.push((version_key(&os), simulator));
         }
     }
-    found.sort_by(|a, b| {
-        version_key(&b.os)
-            .cmp(&version_key(&a.os))
+    found.sort_by(|(a_os, a), (b_os, b)| {
+        b_os.cmp(a_os)
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
-    Ok(found)
+    Ok(found.into_iter().map(|(_, device)| device).collect())
 }
 
 // Xcode 27 moved these under `properties` and deprecated the old keys.
@@ -76,17 +59,17 @@ fn section<'a>(device: &'a Value, current: &str, legacy: &str) -> &'a Value {
 }
 
 /// `devicectl list devices --json-output -`: paired physical iPhones and iPads.
-pub fn physical(json: &[u8]) -> Result<Vec<IosDevice>, String> {
+pub fn physical(json: &[u8]) -> Result<Vec<RunDevice>, String> {
     let root: Value = serde_json::from_slice(json).map_err(|e| e.to_string())?;
     let devices = root["result"]["devices"]
         .as_array()
         .ok_or("unexpected devicectl output")?;
-    let mut found: Vec<IosDevice> = devices.iter().filter_map(physical_device).collect();
+    let mut found: Vec<RunDevice> = devices.iter().filter_map(physical_device).collect();
     found.sort_by_key(|device| device.name.to_lowercase());
     Ok(found)
 }
 
-fn physical_device(device: &Value) -> Option<IosDevice> {
+fn physical_device(device: &Value) -> Option<RunDevice> {
     let hardware = section(device, "hardware", "hardwareProperties");
     let connection = section(device, "connection", "connectionProperties");
     let state = section(device, "state", "deviceProperties");
@@ -124,14 +107,14 @@ fn physical_device(device: &Value) -> Option<IosDevice> {
         None
     };
 
-    Some(IosDevice {
-        udid: hardware["udid"].as_str()?.to_owned(),
+    Some(RunDevice {
+        id: hardware["udid"].as_str()?.to_owned(),
         name: state["name"]
             .as_str()
             .or_else(|| hardware["marketingName"].as_str())?
             .to_owned(),
-        kind: IosDeviceKind::Physical,
-        os: os.to_owned(),
+        group: "Devices".to_owned(),
+        is_virtual: false,
         booted: false,
         disabled_reason: disabled_reason.map(str::to_owned),
     })

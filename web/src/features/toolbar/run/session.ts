@@ -1,6 +1,6 @@
-import { commands, type IosDevice, type IosRunEvent } from "@/core/commands";
-import type { IosProject } from "@/features/toolbar/ios/detect";
-import { createLogBuffer } from "@/features/toolbar/ios/logBuffer";
+import { commands, type RunDevice, type RunEvent } from "@/core/commands";
+import { createLogBuffer } from "@/features/toolbar/run/logBuffer";
+import type { DetectedProject, Runner } from "@/features/toolbar/run/runner";
 import { toast } from "@/ui/toast";
 import { Channel } from "@tauri-apps/api/core";
 import { createSignal } from "solid-js";
@@ -14,6 +14,7 @@ export type RunStatus = {
     | "stopped"
     | "finished"
     | "failed";
+  runner: Runner;
   project: string;
   error?: string;
 };
@@ -21,6 +22,7 @@ export type RunStatus = {
 // Module state: the run outlives the toolbar, which unmounts in zen mode.
 export const runLog = createLogBuffer();
 const [run, setRun] = createSignal<RunStatus>();
+
 export { run };
 
 let latest = 0;
@@ -29,9 +31,10 @@ let preparing = false;
 let stopped = 0;
 
 export async function startRun(
-  target: IosProject,
-  device: IosDevice,
-  scheme?: string,
+  runner: Runner,
+  project: DetectedProject,
+  device: RunDevice,
+  target?: string,
 ) {
   if (preparing) return;
   preparing = true;
@@ -40,12 +43,12 @@ export async function startRun(
   const report = (phase: RunStatus["phase"], error?: string) => {
     if (id !== latest) return;
     preparing = phase === "building" || phase === "launching";
-    setRun({ phase, project: target.path, error });
+    setRun({ phase, runner, project: project.path, error });
   };
 
   runLog.clear();
   report("building");
-  const events = new Channel<IosRunEvent>();
+  const events = new Channel<RunEvent>();
   events.onmessage = (event) => {
     // A newer run owns the log, even while this one is still winding down.
     if (id !== latest) return;
@@ -60,12 +63,14 @@ export async function startRun(
   };
 
   try {
-    await commands.iosRun(
-      target.path,
-      target.project,
-      device.udid,
-      device.kind === "simulator",
-      scheme ?? null,
+    await commands.runnerRun(
+      runner.id,
+      {
+        project: { path: project.path, project: project.project },
+        device: device.id,
+        isVirtual: device.isVirtual,
+        target: target ?? null,
+      },
       events,
     );
     settled = true;
@@ -88,7 +93,7 @@ export async function stopRun() {
   stopped = latest;
   setRun({ ...current, phase: "stopping" });
   try {
-    await commands.iosStop();
+    await commands.runnerStop();
   } catch (error) {
     stopped = 0;
     setRun(current);

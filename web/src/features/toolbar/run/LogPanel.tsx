@@ -1,8 +1,8 @@
 import { writeClipboardText } from "@/core/textClipboard";
 import { createTerminalVisualSettings } from "@/features/terminal/terminalSettings";
-import type { LogFilter } from "@/features/toolbar/ios/logFilter";
-import { createLogView } from "@/features/toolbar/ios/logView";
-import { runLog } from "@/features/toolbar/ios/session";
+import type { LogFilter } from "@/features/toolbar/run/logFilter";
+import { createLogView } from "@/features/toolbar/run/logView";
+import { runLog } from "@/features/toolbar/run/session";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/Icon";
 import { toast } from "@/ui/toast";
@@ -18,7 +18,7 @@ import {
 import { Portal } from "@solidjs/web";
 import { createSignal, onSettled, Show } from "solid-js";
 
-const HEIGHT_KEY = "terax.toolbar.ios.logHeight";
+const HEIGHT_KEY = "terax.toolbar.run.logHeight";
 const DEFAULT_HEIGHT = 288;
 const MIN_HEIGHT = 120;
 /** The content above keeps at least the rest of the pane. */

@@ -226,10 +226,10 @@ export const commands = {
 	shellBgLogs: (handle: number, sinceOffset: number | null, options?: InvokeOptions) => __TAURI_INVOKE<BackgroundLogResponse_Serialize>("shell_bg_logs", { handle, sinceOffset }, options),
 	shellBgKill: (handle: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("shell_bg_kill", { handle }, options),
 	shellBgList: (options?: InvokeOptions) => __TAURI_INVOKE<BackgroundProcInfo_Serialize[]>("shell_bg_list", undefined, options),
-	iosDevices: (options?: InvokeOptions) => __TAURI_INVOKE<IosDevice_Serialize[]>("ios_devices", undefined, options),
-	iosSchemes: (container: string, project: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("ios_schemes", { container, project }, options),
-	iosRun: (container: string, project: string, udid: string, simulator: boolean, scheme: string | null, onEvent: Channel<IosRunEvent>, options?: InvokeOptions) => __TAURI_INVOKE<null>("ios_run", { container, project, udid, simulator, scheme, onEvent }, options),
-	iosStop: (options?: InvokeOptions) => __TAURI_INVOKE<void>("ios_stop", undefined, options),
+	runnerDevices: (kind: RunKind, options?: InvokeOptions) => __TAURI_INVOKE<RunDevice_Serialize[]>("runner_devices", { kind }, options),
+	runnerTargets: (kind: RunKind, project: RunProject, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("runner_targets", { kind, project }, options),
+	runnerRun: (kind: RunKind, request: RunRequest_Deserialize, onEvent: Channel<RunEvent>, options?: InvokeOptions) => __TAURI_INVOKE<null>("runner_run", { kind, request, onEvent }, options),
+	runnerStop: (options?: InvokeOptions) => __TAURI_INVOKE<void>("runner_stop", undefined, options),
 	wslListDistros: (options?: InvokeOptions) => __TAURI_INVOKE<WslDistro[]>("wsl_list_distros", undefined, options),
 	wslDefaultDistro: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("wsl_default_distro", undefined, options),
 	wslHome: (distro: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("wsl_home", { distro }, options),
@@ -1493,32 +1493,6 @@ export type HunkSelection_Serialize = {
 	lines: number[] | null,
 };
 
-export type IosDevice = IosDevice_Serialize | IosDevice_Deserialize;
-
-export type IosDeviceKind = "simulator" | "physical";
-
-export type IosDevice_Deserialize = {
-	udid: string,
-	name: string,
-	kind: IosDeviceKind,
-	os: string,
-	booted: boolean,
-	disabledReason?: string | null,
-};
-
-export type IosDevice_Serialize = {
-	udid: string,
-	name: string,
-	kind: IosDeviceKind,
-	os: string,
-	booted: boolean,
-	disabledReason: string | null,
-};
-
-export type IosRunEvent = { kind: "phase"; phase: IosRunPhase } | { kind: "output"; text: string };
-
-export type IosRunPhase = "building" | "launching" | "running";
-
 export type KeyBinding = KeyBinding_Serialize | KeyBinding_Deserialize;
 
 export type KeyBinding_Deserialize = {
@@ -2167,7 +2141,62 @@ export type RestoreReport_Serialize = {
 	atomic: boolean,
 };
 
+export type RunDevice = RunDevice_Serialize | RunDevice_Deserialize;
+
+export type RunDevice_Deserialize = {
+	id: string,
+	name: string,
+	/**  The heading it is listed under; physical devices use "Devices". */
+	group: string,
+	/**  A simulator or an emulator. */
+	isVirtual: boolean,
+	booted: boolean,
+	disabledReason?: string | null,
+};
+
+export type RunDevice_Serialize = {
+	id: string,
+	name: string,
+	/**  The heading it is listed under; physical devices use "Devices". */
+	group: string,
+	/**  A simulator or an emulator. */
+	isVirtual: boolean,
+	booted: boolean,
+	disabledReason: string | null,
+};
+
+export type RunEvent = { kind: "phase"; phase: RunPhase } | { kind: "output"; text: string };
+
+export type RunKind = "ios";
+
 export type RunMode = "concurrent" | "exclusive";
+
+export type RunPhase = "building" | "launching" | "running";
+
+export type RunProject = {
+	/**  What gets built. */
+	path: string,
+	/**  The app's own project inside it, which may be the same as `path`. */
+	project: string,
+};
+
+export type RunRequest = RunRequest_Serialize | RunRequest_Deserialize;
+
+export type RunRequest_Deserialize = {
+	project: RunProject,
+	device: string,
+	isVirtual: boolean,
+	/**  The scheme or build variant, or none for the default. */
+	target?: string | null,
+};
+
+export type RunRequest_Serialize = {
+	project: RunProject,
+	device: string,
+	isVirtual: boolean,
+	/**  The scheme or build variant, or none for the default. */
+	target: string | null,
+};
 
 export type SafetySnapshot = {
 	ref: string,

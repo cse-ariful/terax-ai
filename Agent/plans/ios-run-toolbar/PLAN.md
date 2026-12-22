@@ -53,6 +53,7 @@
   Answered (2026-12-22): Accept all
 
 ## Requirement changes
+- 2026-12-22: user asked to make the runner extensible before Android. iOS moved onto a shared runner (`modules/runner/`, `toolbar/run/`); the `ios_*` commands became `runner_*`. No behavior change intended.
 - 2026-12-22: scheme chooser added left of the device chooser. The choice is remembered per project and `ios_run` takes it, falling back to the project-named scheme. New command `ios_schemes`.
 - 2026-12-22: user asked for logs in a floating bottom panel opened from the build status, replacing the log tab of Q-7 (AC-25 to AC-27, P4.T3, P6.T2). `ios_run` now streams build output and the app console, and stays open while the app runs, so the status shows Running and Finished. Quitting Terax ends it (AC-23). The panel keeps 1 MiB.
 - 2026-12-22: user asked for search and filtering in the log panel. It is now a read-only CodeMirror view with find, a line filter, errors only, colored errors and warnings, wrap, jump to latest and clear.

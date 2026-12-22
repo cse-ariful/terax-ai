@@ -1,10 +1,10 @@
 import { buildSharedExtensions } from "@/core/editor/extensions";
-import type { createLogBuffer } from "@/features/toolbar/ios/logBuffer";
+import type { createLogBuffer } from "@/features/toolbar/run/logBuffer";
 import {
   createLineFilter,
   type LogFilter,
   severity,
-} from "@/features/toolbar/ios/logFilter";
+} from "@/features/toolbar/run/logFilter";
 import { standardKeymap } from "@codemirror/commands";
 import { openSearchPanel, searchKeymap } from "@codemirror/search";
 import {

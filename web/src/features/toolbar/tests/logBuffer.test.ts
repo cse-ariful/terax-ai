@@ -1,4 +1,4 @@
-import { createLogBuffer } from "@/features/toolbar/ios/logBuffer";
+import { createLogBuffer } from "@/features/toolbar/run/logBuffer";
 import { expect, test } from "vitest";
 
 test("keeps the newest output and reports what it removed", () => {

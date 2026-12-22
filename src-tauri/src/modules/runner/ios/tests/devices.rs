@@ -17,7 +17,7 @@ fn physical_entry(os: &str, transport: Option<&str>, developer_mode: &str) -> Va
     })
 }
 
-fn parse(devices: Vec<Value>) -> Vec<IosDevice> {
+fn parse(devices: Vec<Value>) -> Vec<RunDevice> {
     let json = serde_json::json!({ "result": { "devices": devices } });
     physical(json.to_string().as_bytes()).unwrap()
 }
@@ -57,13 +57,14 @@ fn skips_simulated_entries_and_reads_legacy_keys() {
     let legacy = serde_json::json!({
         "connectionProperties": { "pairingState": "paired", "transportType": "wired" },
         "hardwareProperties": { "reality": "physical", "platform": "iOS", "udid": "old" },
-        "deviceProperties": { "name": "Old iPhone", "osVersionNumber": "17.5" }
+        "deviceProperties": { "name": "Old iPhone", "osVersionNumber": "16.7" }
     });
     let found = parse(vec![simulated, legacy]);
     assert_eq!(found.len(), 1);
+    assert_eq!(found[0].id, "old");
     assert_eq!(
-        (found[0].udid.as_str(), found[0].os.as_str()),
-        ("old", "17.5")
+        found[0].disabled_reason.as_deref(),
+        Some("Needs iOS 17 or later")
     );
 }
 
@@ -81,7 +82,13 @@ fn lists_available_ios_simulators_newest_first() {
     let found = simulators(json).unwrap();
     let summary: Vec<_> = found
         .iter()
-        .map(|d| (d.udid.as_str(), d.os.as_str(), d.booted))
+        .map(|d| (d.id.as_str(), d.group.as_str(), d.booted))
         .collect();
-    assert_eq!(summary, [("b", "27.0", false), ("a", "18.6", true)]);
+    assert_eq!(
+        summary,
+        [
+            ("b", "Simulators, iOS 27.0", false),
+            ("a", "Simulators, iOS 18.6", true)
+        ]
+    );
 }

@@ -1,17 +1,15 @@
-import { commands, type IosDevice } from "@/core/commands";
+import { commands, type RunDevice } from "@/core/commands";
+import type { ToolbarContext } from "@/features/toolbar/registry";
+import { createListing } from "@/features/toolbar/run/listing";
+import { groupDevices, pickDevice } from "@/features/toolbar/run/model";
+import { projectFiles } from "@/features/toolbar/run/projectFiles";
+import { type Detection, detectProject } from "@/features/toolbar/run/runners";
 import {
-  detectIosProject,
-  type IosProject,
-} from "@/features/toolbar/ios/detect";
-import { groupDevices, pickDevice } from "@/features/toolbar/ios/model";
-import { projectFiles } from "@/features/toolbar/ios/projectFiles";
-import {
-  run,
   type RunStatus,
+  run,
   startRun,
   stopRun,
-} from "@/features/toolbar/ios/session";
-import type { ToolbarContext } from "@/features/toolbar/registry";
+} from "@/features/toolbar/run/session";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/Icon";
 import { MenuItem, MenuLabel, MenuSeparator } from "@/ui/menu-items";
@@ -29,15 +27,15 @@ import {
   createMemo,
   createSignal,
   For,
-  lazy,
   Loading,
+  lazy,
   onCleanup,
   onSettled,
   Show,
 } from "solid-js";
 
 // Loaded on first open, with the editor code it builds on.
-const LogPanel = lazy(() => import("@/features/toolbar/ios/LogPanel"), {
+const LogPanel = lazy(() => import("@/features/toolbar/run/LogPanel"), {
   export: "LogPanel",
 });
 
@@ -48,8 +46,9 @@ const BUTTON_CLASS =
 // A shorter spin reads as a click that did nothing.
 const MIN_SPIN_MS = 2000;
 
-const storageKey = (project: string) => `terax.toolbar.ios.device:${project}`;
-const schemeKey = (project: string) => `terax.toolbar.ios.scheme:${project}`;
+/** Where the choice of a device or target is remembered. */
+const storageKey = (runner: string, choice: string, project: string) =>
+  `terax.toolbar.${runner}.${choice}:${project}`;
 
 /** Phases of a run in progress. Otherwise the button reads "Run". */
 const PHASE_LABEL: Partial<Record<RunStatus["phase"], string>> = {
@@ -97,13 +96,15 @@ function RefreshItem(props: {
   );
 }
 
-export function IosRunControls(props: ToolbarContext) {
-  const [devices, setDevices] = createSignal<IosDevice[]>();
-  const [failure, setFailure] = createSignal<string>();
-  const [picked, setPicked] = createSignal<{ path?: string; udid: string }>();
-  const [project, setProject] = createSignal<IosProject | null>(null);
+export function RunControls(props: ToolbarContext) {
+  const [picked, setPicked] = createSignal<{ path?: string; id: string }>();
+  const [found, setFound] = createSignal<Detection | null>(null);
   const [logOpen, setLogOpen] = createSignal(false);
   const [focused, setFocused] = createSignal(0);
+  const project = () => found()?.project;
+  // A run stays on screen after its folder is left.
+  const runner = () => found()?.runner ?? run()?.runner;
+  const target = () => runner()?.target ?? { one: "Target", many: "Targets" };
   const busy = () => {
     const phase = run()?.phase;
     return (
@@ -124,116 +125,96 @@ export function IosRunControls(props: ToolbarContext) {
     },
     { defer: true },
   );
-  const groups = createMemo(() => groupDevices(devices() ?? []));
   const projectPath = createMemo(() => project()?.path);
+
+  const deviceList = createListing<RunDevice>();
+  const listedDevices = () => deviceList.at(runner()?.id);
+  const devices = () => listedDevices()?.items;
+  const groups = createMemo(() => groupDevices(devices() ?? []));
+  const listMessage = () =>
+    listedDevices()?.error ?? (devices() ? "No devices" : "Loading devices...");
 
   const remembered = () => {
     const path = projectPath();
     const choice = picked();
-    if (choice && (!path || choice.path === path)) return choice.udid;
-    return path
-      ? (localStorage.getItem(storageKey(path)) ?? undefined)
+    if (choice && (!path || choice.path === path)) return choice.id;
+    const kind = runner()?.id;
+    return kind && path
+      ? (localStorage.getItem(storageKey(kind, "device", path)) ?? undefined)
       : undefined;
   };
-  const selected = () => pickDevice(devices() ?? [], remembered());
-  const choose = (udid: string) => {
+  const selected = () =>
+    pickDevice(devices() ?? [], remembered(), runner()?.prefers);
+  const choose = (id: string) => {
     const path = projectPath();
-    setPicked({ path, udid });
-    if (path) localStorage.setItem(storageKey(path), udid);
+    const kind = runner()?.id;
+    setPicked({ path, id });
+    if (kind && path)
+      localStorage.setItem(storageKey(kind, "device", path), id);
   };
-  const listMessage = () =>
-    failure() ?? (devices() ? "No devices" : "Loading devices...");
 
-  const [listed, setListed] = createSignal<{
-    path: string;
-    names?: string[];
-    error?: string;
-  }>();
-  const [pickedScheme, setPickedScheme] = createSignal<{
+  const targetList = createListing<string>();
+  const [pickedTarget, setPickedTarget] = createSignal<{
     path: string;
     name: string;
   }>();
-  const listedHere = () => {
-    const current = listed();
-    return current && current.path === projectPath() ? current : undefined;
-  };
-  const schemes = () => listedHere()?.names ?? [];
-  const selectedScheme = () => {
+  const targets = () => targetList.at(projectPath())?.items ?? [];
+  const targetKey = (path: string) =>
+    storageKey(runner()?.id ?? "", target().one.toLowerCase(), path);
+  const selectedTarget = () => {
     const path = projectPath();
     if (!path) return undefined;
-    const choice = pickedScheme();
+    const choice = pickedTarget();
     const kept =
       choice?.path === path
         ? choice.name
-        : (localStorage.getItem(schemeKey(path)) ?? undefined);
-    const names = schemes();
-    // Until the list arrives, the remembered scheme stands.
+        : (localStorage.getItem(targetKey(path)) ?? undefined);
+    const names = targets();
+    // Until the list arrives, the remembered one stands.
     return kept && (!names.length || names.includes(kept)) ? kept : names[0];
   };
-  const chooseScheme = (name: string) => {
+  const chooseTarget = (name: string) => {
     const path = projectPath();
     if (!path) return;
-    setPickedScheme({ path, name });
-    localStorage.setItem(schemeKey(path), name);
+    setPickedTarget({ path, name });
+    localStorage.setItem(targetKey(path), name);
   };
-  const schemeMessage = () =>
-    listedHere()?.error ?? (listedHere() ? "No schemes" : "Loading schemes...");
+  const targetMessage = () => {
+    const listed = targetList.at(projectPath());
+    const many = target().many.toLowerCase();
+    return listed?.error ?? (listed ? `No ${many}` : `Loading ${many}...`);
+  };
 
-  const [refreshing, setRefreshing] = createSignal(false);
-  let loading = false;
-  let active = true;
-  onCleanup(() => {
-    active = false;
-  });
-  async function refresh() {
-    if (loading) return;
-    loading = true;
-    setRefreshing(true);
-    try {
-      const next = await commands.iosDevices();
-      if (!active) return;
-      // An unchanged list keeps the open menu's items and focus.
-      if (JSON.stringify(next) !== JSON.stringify(devices())) setDevices(next);
-      setFailure(undefined);
-    } catch (error) {
-      if (active) setFailure(String(error));
-    } finally {
-      loading = false;
-      if (active) setRefreshing(false);
-    }
-  }
-  const listing = new Set<string>();
-  const [listingCount, setListingCount] = createSignal(0);
-  async function loadSchemes() {
-    const target = project();
-    if (!target || listing.has(target.path)) return;
-    const { path } = target;
-    listing.add(path);
-    setListingCount(listing.size);
-    try {
-      const names = await commands.iosSchemes(path, target.project);
-      // The folder may have changed while xcodebuild was reading it.
-      if (!active || projectPath() !== path) return;
-      if (JSON.stringify(names) !== JSON.stringify(listedHere()?.names))
-        setListed({ path, names });
-    } catch (error) {
-      if (active && projectPath() === path && !listedHere()?.names)
-        setListed({ path, error: String(error) });
-    } finally {
-      listing.delete(path);
-      if (active) setListingCount(listing.size);
-    }
-  }
+  const refreshDevices = () => {
+    const kind = runner()?.id;
+    if (!kind) return;
+    void deviceList.load(
+      kind,
+      () => commands.runnerDevices(kind),
+      () => runner()?.id,
+    );
+  };
+  const refreshTargets = () => {
+    const current = found();
+    if (!current) return;
+    const { path, project } = current.project;
+    void targetList.load(
+      path,
+      () => commands.runnerTargets(current.runner.id, { path, project }),
+      projectPath,
+    );
+  };
   createEffect(projectPath, (path) => {
     if (!path) return;
-    void refresh();
-    void loadSchemes();
+    refreshDevices();
+    refreshTargets();
   });
 
   const start = () => {
-    const target = project();
+    const current = found();
     const device = selected();
-    if (target && device) void startRun(target, device, selectedScheme());
+    if (current && device)
+      void startRun(current.runner, current.project, device, selectedTarget());
   };
 
   // A project can be generated while the folder stays the same.
@@ -251,12 +232,12 @@ export function IosRunControls(props: ToolbarContext) {
     }),
     ({ folder, workspace }) => {
       let current = true;
-      const apply = (found: IosProject | null) => {
-        if (current) setProject(found);
+      const apply = (next: Detection | null) => {
+        if (current) setFound(next);
       };
       if (!folder || workspace?.kind === "wsl") apply(null);
       else {
-        detectIosProject(folder, projectFiles(workspace)).then(apply, () =>
+        detectProject(folder, projectFiles(workspace)).then(apply, () =>
           apply(null),
         );
       }
@@ -276,16 +257,18 @@ export function IosRunControls(props: ToolbarContext) {
       <Show when={project() || inProgress()}>
         <div class="flex shrink-0 items-center gap-0.5">
           <DropdownMenu
-            label="Scheme"
+            label={target().one}
             side="bottom"
             align="end"
             class="[--menu-content-max-height:24rem] [--menu-content-min-width:14rem]"
-            onOpen={() => void loadSchemes()}
+            onOpen={refreshTargets}
             trigger={(trigger) => (
               <button
                 type="button"
-                title={selectedScheme() ?? "Choose a scheme"}
-                aria-label={`Scheme: ${selectedScheme() ?? "none"}`}
+                title={
+                  selectedTarget() ?? `Choose a ${target().one.toLowerCase()}`
+                }
+                aria-label={`${target().one}: ${selectedTarget() ?? "none"}`}
                 aria-haspopup="menu"
                 aria-expanded={trigger.open() ? "true" : "false"}
                 aria-controls={trigger.open() ? trigger.id : undefined}
@@ -296,7 +279,7 @@ export function IosRunControls(props: ToolbarContext) {
               >
                 <Icon icon={Layers01Icon} size={14} strokeWidth={1.75} />
                 <span class="max-w-32 truncate max-[720px]:hidden">
-                  {selectedScheme() ?? "Scheme"}
+                  {selectedTarget() ?? target().one}
                 </span>
                 <Icon icon={ArrowDown01Icon} size={12} strokeWidth={2} />
               </button>
@@ -305,23 +288,23 @@ export function IosRunControls(props: ToolbarContext) {
             {() => (
               <>
                 <div class="flex items-center justify-between pr-1">
-                  <MenuLabel>Schemes</MenuLabel>
+                  <MenuLabel>{target().many}</MenuLabel>
                   <RefreshItem
-                    label="Refresh schemes"
-                    busy={listingCount() > 0}
-                    onRefresh={() => void loadSchemes()}
+                    label={`Refresh ${target().many.toLowerCase()}`}
+                    busy={targetList.busy()}
+                    onRefresh={refreshTargets}
                   />
                 </div>
                 <For
-                  each={schemes()}
-                  fallback={<MenuItem disabled>{schemeMessage()}</MenuItem>}
+                  each={targets()}
+                  fallback={<MenuItem disabled>{targetMessage()}</MenuItem>}
                 >
                   {(name) => (
                     <MenuItem
                       kind="radio"
                       label={name}
-                      checked={name === selectedScheme()}
-                      onSelect={() => chooseScheme(name)}
+                      checked={name === selectedTarget()}
+                      onSelect={() => chooseTarget(name)}
                     >
                       <span class="flex-1">{name}</span>
                     </MenuItem>
@@ -335,7 +318,7 @@ export function IosRunControls(props: ToolbarContext) {
             side="bottom"
             align="end"
             class="[--menu-content-max-height:24rem] [--menu-content-min-width:16rem]"
-            onOpen={() => void refresh()}
+            onOpen={refreshDevices}
             trigger={(trigger) => (
               <button
                 type="button"
@@ -363,8 +346,8 @@ export function IosRunControls(props: ToolbarContext) {
                   <MenuLabel>Devices</MenuLabel>
                   <RefreshItem
                     label="Refresh devices"
-                    busy={refreshing()}
-                    onRefresh={() => void refresh()}
+                    busy={deviceList.busy()}
+                    onRefresh={refreshDevices}
                   />
                 </div>
                 <For
@@ -385,9 +368,9 @@ export function IosRunControls(props: ToolbarContext) {
                           <MenuItem
                             kind="radio"
                             label={device.name}
-                            checked={device.udid === selected()?.udid}
+                            checked={device.id === selected()?.id}
                             disabled={!!device.disabledReason}
-                            onSelect={() => choose(device.udid)}
+                            onSelect={() => choose(device.id)}
                           >
                             <span class="flex flex-1 flex-col">
                               {device.name}

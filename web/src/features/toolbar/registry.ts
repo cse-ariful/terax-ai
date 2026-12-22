@@ -15,10 +15,10 @@ export type ToolbarExtension = {
 
 export const toolbarExtensions: readonly ToolbarExtension[] = [
   {
-    id: "ios-run",
+    id: "run",
     available: () => IS_MAC,
-    component: lazy(() => import("@/features/toolbar/ios/IosRunControls"), {
-      export: "IosRunControls",
+    component: lazy(() => import("@/features/toolbar/run/RunControls"), {
+      export: "RunControls",
     }),
   },
 ];

@@ -1,22 +1,4 @@
-use serde::Serialize;
 use serde_json::Value;
-
-const ERROR_LINES: usize = 5;
-
-#[derive(Clone, Copy, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub enum IosRunPhase {
-    Building,
-    Launching,
-    Running,
-}
-
-#[derive(Clone, Serialize, specta::Type)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum IosRunEvent {
-    Phase { phase: IosRunPhase },
-    Output { text: String },
-}
 
 #[derive(Debug, PartialEq)]
 pub struct BuiltApp {
@@ -83,26 +65,6 @@ pub fn built_app(settings: &[u8]) -> Result<BuiltApp, String> {
             })
         })
         .ok_or_else(|| "The scheme does not build an iOS app".to_owned())
-}
-
-/// The lines that explain a failure: compiler errors if any, else the tail.
-pub fn error_summary(output: &str) -> String {
-    let lines: Vec<&str> = output
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .collect();
-    let mut chosen: Vec<&str> = lines
-        .iter()
-        .copied()
-        .filter(|line| line.contains("error:"))
-        .collect();
-    chosen.dedup();
-    if chosen.is_empty() {
-        chosen = lines[lines.len().saturating_sub(ERROR_LINES)..].to_vec();
-    }
-    chosen.truncate(ERROR_LINES);
-    chosen.join("\n")
 }
 
 #[cfg(test)]

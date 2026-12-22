@@ -92,7 +92,7 @@ fn pump(
     sender: mpsc::SyncSender<(usize, Vec<u8>)>,
 ) -> io::Result<()> {
     thread::Builder::new()
-        .name("terax-ios-out".into())
+        .name("terax-run-out".into())
         .stack_size(READER_STACK)
         .spawn(move || {
             let mut buffer = [0u8; 8192];

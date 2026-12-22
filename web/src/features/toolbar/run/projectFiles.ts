@@ -1,5 +1,5 @@
 import { commands, type WorkspaceEnv } from "@/core/commands";
-import type { ProjectFiles } from "@/features/toolbar/ios/detect";
+import type { ProjectFiles } from "@/features/toolbar/run/runner";
 
 export function projectFiles(workspace?: WorkspaceEnv): ProjectFiles {
   const env = workspace ?? null;

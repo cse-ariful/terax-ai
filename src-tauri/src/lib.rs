@@ -369,10 +369,10 @@ command_group!(
         shell::shell_bg_logs,
         shell::shell_bg_kill,
         shell::shell_bg_list,
-        modules::ios::ios_devices,
-            modules::ios::ios_schemes,
-        modules::ios::ios_run,
-            modules::ios::ios_stop,
+        modules::runner::runner_devices,
+        modules::runner::runner_targets,
+        modules::runner::runner_run,
+        modules::runner::runner_stop,
         workspace::wsl_list_distros,
         workspace::wsl_default_distro,
         workspace::ipc::wsl_home,
@@ -735,7 +735,7 @@ pub fn run() {
                     if let Some(state) = app.try_state::<lsp::LspState>() {
                         state.kill_all();
                     }
-                    modules::ios::stop_all();
+                    modules::runner::stop_all();
                     if let Some(state) = app.try_state::<control::ControlState>() {
                         state.shutdown();
                     }

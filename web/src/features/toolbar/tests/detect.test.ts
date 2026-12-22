@@ -1,7 +1,5 @@
-import {
-  detectIosProject,
-  type ProjectFiles,
-} from "@/features/toolbar/ios/detect";
+import { detectIosProject } from "@/features/toolbar/run/ios/detect";
+import type { ProjectFiles } from "@/features/toolbar/run/runner";
 import { describe, expect, test } from "vitest";
 
 const IOS = "SDKROOT = iphoneos;";
