@@ -58,6 +58,15 @@ const PHASE_LABEL: Partial<Record<RunStatus["phase"], string>> = {
   stopping: "Stopping",
 };
 
+/** Stands in for an empty list. An error can hold long unbroken names. */
+function Message(props: { text: string }) {
+  return (
+    <MenuItem disabled>
+      <span class="min-w-0 [overflow-wrap:anywhere]">{props.text}</span>
+    </MenuItem>
+  );
+}
+
 /** Refresh on a menu's title row. */
 function RefreshItem(props: {
   label: string;
@@ -297,7 +306,7 @@ export function RunControls(props: ToolbarContext) {
                 </div>
                 <For
                   each={targets()}
-                  fallback={<MenuItem disabled>{targetMessage()}</MenuItem>}
+                  fallback={<Message text={targetMessage()} />}
                 >
                   {(name) => (
                     <MenuItem
@@ -352,7 +361,7 @@ export function RunControls(props: ToolbarContext) {
                 </div>
                 <For
                   each={groups()}
-                  fallback={<MenuItem disabled>{listMessage()}</MenuItem>}
+                  fallback={<Message text={listMessage()} />}
                 >
                   {(group, index) => (
                     <>

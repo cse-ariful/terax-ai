@@ -128,7 +128,7 @@ pub fn install_task(variant: &str) -> String {
     )
 }
 
-/// From `gradlew tasks`: the variants that can be installed, `debug` first.
+/// From install task names: the variants that can be installed, `debug` first.
 pub fn variants(tasks: &str) -> Vec<String> {
     let mut found: Vec<String> = tasks
         .lines()

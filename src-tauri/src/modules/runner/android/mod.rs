@@ -2,6 +2,7 @@
 
 mod parse;
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
@@ -27,6 +28,17 @@ log=$!
 trap 'kill $log 2>/dev/null' EXIT
 while "$1" -s "$2" shell "[ -d /proc/$3 ]"; do sleep 2; done
 sleep 1
+"#;
+
+/// Names a module's install tasks without creating them. The `tasks` report
+/// creates every task, so one broken plugin task fails the whole list.
+const LIST_TASKS: &str = r#"
+allprojects {
+    tasks.register("teraxInstallTasks") {
+        def names = project.tasks.names.findAll { it.startsWith("install") }.toList()
+        doLast { names.each { println it } }
+    }
+}
 "#;
 
 pub struct Android;
@@ -198,10 +210,19 @@ fn variants(
     cancelled: Option<&dyn Fn() -> bool>,
 ) -> Result<Vec<String>, String> {
     let task = format!(
-        "{}:tasks",
+        "{}:teraxInstallTasks",
         parse::module_path(&project.path, &project.project)?
     );
-    let cmd = gradle(sdk, &project.path, &[&task, "--console=plain", "--quiet"])?;
+    let mut script = tempfile::Builder::new()
+        .prefix("terax-")
+        .suffix(".gradle")
+        .tempfile()
+        .map_err(|e| e.to_string())?;
+    script
+        .write_all(LIST_TASKS.as_bytes())
+        .map_err(|e| e.to_string())?;
+    let mut cmd = gradle(sdk, &project.path, &[&task, "--console=plain", "--quiet"])?;
+    cmd.arg("--init-script").arg(script.path());
     let found = parse::variants(&text(exec::output(cmd, "gradle", SLOW, cancelled)?));
     if found.is_empty() {
         return Err("The app module has no installable variant".to_owned());
