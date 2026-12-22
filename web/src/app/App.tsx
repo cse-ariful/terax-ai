@@ -71,6 +71,7 @@ import {
   terminalDiagnosticsEnabled,
 } from "@/features/terminal";
 import { DockOutlet } from "@/features/toolbar/DockOutlet";
+import { barDocked } from "@/features/toolbar/dock";
 import { ToolbarSlot } from "@/features/toolbar/ToolbarSlot";
 import { UpdaterNotice } from "@/features/updater";
 import { Button } from "@/ui/button";
@@ -868,6 +869,7 @@ export function App(props: {
             focusSearch = fn;
           }}
           extensions={<DockOutlet />}
+          collapseSearch={barDocked()}
           spaceSwitcher={
             <SpaceSwitcher
               open={overview()}

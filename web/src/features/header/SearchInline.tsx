@@ -13,7 +13,8 @@ export function SearchInline(props: {
 }) {
   const [query, setQuery] = createSignal("");
   const [open, setOpen] = createSignal(false);
-  const expanded = () => !props.compact || open();
+  // A query still in effect stays in view.
+  const expanded = () => !props.compact || open() || !!query();
   const label = () => {
     const base = props.target?.kind === "git-history" ? "Git search" : "Search";
     return props.shortcut ? `${base} (${props.shortcut})` : base;

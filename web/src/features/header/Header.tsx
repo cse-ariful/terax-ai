@@ -24,6 +24,8 @@ type Props = {
   agentEntities?: readonly AgentEntity[];
   spaceSwitcher?: Element;
   extensions?: Element;
+  /** Makes room beside a crowded toolbar. */
+  collapseSearch?: boolean;
   rightPanelOpen?: boolean;
   onToggleRightPanel?: () => void;
   renderTabs: (compact: Accessor<boolean>) => Element;
@@ -104,7 +106,7 @@ export function Header(props: Props) {
       {props.extensions}
       <SearchInline
         target={props.searchTarget}
-        compact={compact()}
+        compact={compact() || !!props.collapseSearch}
         shortcut={props.searchShortcut}
         registerFocus={props.registerSearchFocus}
       />

@@ -14,7 +14,10 @@ const [docked, setDocked] = createSignal(storedDocked());
 /** The toolbar's place for the bar, absent while the toolbar is hidden. */
 const [dockOutlet, setDockOutlet] = createSignal<HTMLElement>();
 
-export { docked, dockOutlet, setDockOutlet };
+/** Whether the bar is in the toolbar now, not only pinned to it. */
+const [barDocked, setBarDocked] = createSignal(false);
+
+export { barDocked, docked, dockOutlet, setBarDocked, setDockOutlet };
 
 export function toggleDocked() {
   const next = !docked();

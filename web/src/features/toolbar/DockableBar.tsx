@@ -1,9 +1,14 @@
-import { docked, dockOutlet, toggleDocked } from "@/features/toolbar/dock";
+import {
+  docked,
+  dockOutlet,
+  setBarDocked,
+  toggleDocked,
+} from "@/features/toolbar/dock";
 import { FloatingBar } from "@/features/toolbar/FloatingBar";
 import { Icon } from "@/ui/Icon";
 import { PinIcon, PinOffIcon } from "@hugeicons/core-free-icons";
 import { Portal } from "@solidjs/web";
-import { type Element, Show } from "solid-js";
+import { type Element, onSettled, Show } from "solid-js";
 
 function PinButton() {
   return (
@@ -24,6 +29,22 @@ function PinButton() {
   );
 }
 
+function DockedBar(props: { label: string; children: Element }) {
+  onSettled(() => {
+    setBarDocked(true);
+    return () => setBarDocked(false);
+  });
+  return (
+    <section
+      aria-label={props.label}
+      class="flex shrink-0 items-center gap-0.5"
+    >
+      {props.children}
+      <PinButton />
+    </section>
+  );
+}
+
 /** Floats until pinned to the toolbar, and floats while that is hidden. */
 export function DockableBar(props: { label: string; children: Element }) {
   return (
@@ -41,13 +62,7 @@ export function DockableBar(props: { label: string; children: Element }) {
     >
       {(outlet) => (
         <Portal mount={outlet}>
-          <section
-            aria-label={props.label}
-            class="flex shrink-0 items-center gap-0.5"
-          >
-            {props.children}
-            <PinButton />
-          </section>
+          <DockedBar label={props.label}>{props.children}</DockedBar>
         </Portal>
       )}
     </Show>
