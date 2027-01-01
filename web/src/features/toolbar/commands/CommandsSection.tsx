@@ -1,6 +1,9 @@
 import { CommandEditor } from "@/features/toolbar/commands/CommandEditor";
 import { CommandRow } from "@/features/toolbar/commands/CommandRow";
-import type { ProjectCommand } from "@/features/toolbar/commands/model";
+import type {
+  ProjectCommand,
+  RunFolder,
+} from "@/features/toolbar/commands/model";
 import {
   isActive,
   startCommand,
@@ -27,6 +30,11 @@ export function CommandsSection(props: {
   canAdd: boolean;
   saved: readonly ProjectCommand[];
   folders: (parent: string) => Promise<readonly string[]>;
+  /** Where a command of the project at `root` runs, if not the current folder. */
+  otherFolder: (
+    command: ProjectCommand,
+    root?: string,
+  ) => RunFolder | undefined;
   onSave: (next: ProjectCommand, previous?: ProjectCommand) => void;
   onRun: (command: ProjectCommand) => void;
   onDelete: (command: ProjectCommand) => void;
@@ -87,6 +95,7 @@ export function CommandsSection(props: {
               <CommandRow
                 command={command}
                 status={statuses().get(command.id)}
+                folder={props.otherFolder(command, props.root)}
                 onRun={() => props.onRun(command)}
                 onStop={() => void stopCommand(command.id)}
                 onOpenLog={() => setLogTarget(command.id)}
@@ -101,6 +110,7 @@ export function CommandsSection(props: {
                 command={status().command}
                 status={status()}
                 project={folderName(status().root)}
+                folder={props.otherFolder(status().command, status().root)}
                 onRun={() => void startCommand(status().command, status().root)}
                 onStop={() => void stopCommand(status().command.id)}
                 onOpenLog={() => setLogTarget(status().command.id)}

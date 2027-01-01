@@ -17,7 +17,7 @@ import {
   PLATFORM_LABEL,
   pickDevice,
 } from "@/features/toolbar/run/model";
-import type { ProjectItem } from "@/features/toolbar/run/projects";
+import type { ProjectItem, Projects } from "@/features/toolbar/run/projects";
 import {
   isActive,
   reloadRun,
@@ -27,9 +27,52 @@ import {
 } from "@/features/toolbar/run/session";
 import { createEffect, createMemo, createSignal } from "solid-js";
 
-/** Where the choice of a device or target is remembered. */
+/** Where a pick stays when the project's file cannot take it. */
 const storageKey = (runner: string, choice: string, project: string) =>
   `terax.toolbar.${runner}.${choice}:${project}`;
+
+type Picks = Pick<Projects, "setting" | "save">;
+
+/** A device or target picked for an app. */
+function createPick(item: () => ProjectItem, name: () => string, picks: Picks) {
+  const [picked, setPicked] = createSignal<{ path: string; value: string }>();
+  const path = () => item().app?.project.path;
+  const localKey = (project: string) =>
+    storageKey(item().app?.runner.id ?? "", name(), project);
+
+  const value = () => {
+    const at = path();
+    if (!at) return undefined;
+    const choice = picked();
+    if (choice?.path === at) return choice.value;
+    return (
+      picks.setting(item(), name()) ??
+      localStorage.getItem(localKey(at)) ??
+      undefined
+    );
+  };
+  /** `shown` is what was on screen: picking it again changes nothing. */
+  const choose = (next: string, shown: string | undefined) => {
+    const at = path();
+    if (!at || next === shown) return;
+    const choice = { path: at, value: next };
+    const key = localKey(at);
+    setPicked(choice);
+    const saving = picks.save(item(), name(), next);
+    if (!saving) {
+      localStorage.setItem(key, next);
+      return;
+    }
+    void saving.then((saved) => {
+      if (!saved) return;
+      localStorage.removeItem(key);
+      // The file speaks for it from here, edits made to it included.
+      if (picked() === choice) setPicked(undefined);
+    });
+  };
+
+  return { value, choose };
+}
 
 export type RunController = ReturnType<typeof createRunController>;
 
@@ -43,8 +86,8 @@ export type DeviceLists = Record<
 export function createRunController(
   item: () => ProjectItem,
   lists: DeviceLists,
+  picks: Picks,
 ) {
-  const [picked, setPicked] = createSignal<{ path?: string; id: string }>();
   const id = () => item().id;
   const found = () => item().app;
   const project = () => found()?.project;
@@ -79,17 +122,9 @@ export function createRunController(
   };
   const platforms = () => project()?.platforms ?? [];
 
-  const remembered = () => {
-    const path = projectPath();
-    const choice = picked();
-    if (choice && (!path || choice.path === path)) return choice.id;
-    const kind = runner()?.id;
-    return kind && path
-      ? (localStorage.getItem(storageKey(kind, "device", path)) ?? undefined)
-      : undefined;
-  };
+  const devicePick = createPick(item, () => "device", picks);
   const selected = () =>
-    pickDevice(devices() ?? [], remembered(), runner()?.prefers);
+    pickDevice(devices() ?? [], devicePick.value(), runner()?.prefers);
   // The open tab, until then the selected device's.
   const [pickedTab, setPickedTab] = createSignal<RunPlatform>();
   const tab = () => {
@@ -109,40 +144,20 @@ export function createRunController(
     const none = shown ? `No ${PLATFORM_LABEL[shown]} devices` : "No devices";
     return listedDevices()?.error ?? (devices() ? none : "Loading devices...");
   };
-  const choose = (id: string) => {
-    const path = projectPath();
-    const kind = runner()?.id;
-    setPicked({ path, id });
-    if (kind && path)
-      localStorage.setItem(storageKey(kind, "device", path), id);
-  };
+  const choose = (id: string) => devicePick.choose(id, selected()?.id);
 
   const targetList = createListing<string>();
-  const [pickedTarget, setPickedTarget] = createSignal<{
-    path: string;
-    name: string;
-  }>();
+  const targetPick = createPick(item, () => target().one.toLowerCase(), picks);
   const targets = () => targetList.at(projectPath())?.items ?? [];
-  const targetKey = (path: string) =>
-    storageKey(runner()?.id ?? "", target().one.toLowerCase(), path);
   const selectedTarget = () => {
-    const path = projectPath();
-    if (!path) return undefined;
-    const choice = pickedTarget();
-    const kept =
-      choice?.path === path
-        ? choice.name
-        : (localStorage.getItem(targetKey(path)) ?? undefined);
+    if (!projectPath()) return undefined;
+    const kept = targetPick.value();
     const names = targets();
     // Until the list arrives, the remembered one stands.
     return kept && (!names.length || names.includes(kept)) ? kept : names[0];
   };
-  const chooseTarget = (name: string) => {
-    const path = projectPath();
-    if (!path) return;
-    setPickedTarget({ path, name });
-    localStorage.setItem(targetKey(path), name);
-  };
+  const chooseTarget = (name: string) =>
+    targetPick.choose(name, selectedTarget());
   const targetMessage = () => {
     const listed = targetList.at(projectPath());
     const many = target().many.toLowerCase();

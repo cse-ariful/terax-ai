@@ -7,6 +7,7 @@ import {
 import type {
   CommandEntry,
   ConfigChange,
+  ProjectConfig,
 } from "@/features/toolbar/config/file";
 import { appKey, commandKey, trust } from "@/features/toolbar/config/trust";
 import {
@@ -22,6 +23,7 @@ export type LoadedConfig = {
   root: string;
   apps: readonly string[];
   commands: readonly ProjectCommand[];
+  settings: ProjectConfig["settings"];
   /** False while there is no file and this computer's storage stands in. */
   saved: boolean;
   /** Set where the file cannot be understood, so it is left alone. */
@@ -92,12 +94,14 @@ async function read(
 ): Promise<LoadedConfig> {
   try {
     const text = await readText(configPath(root), workspace);
-    if (text === null) return { root, ...stored(root), saved: false };
+    if (text === null)
+      return { root, ...stored(root), settings: {}, saved: false };
     const config = (await format()).parseConfig(text);
     return {
       root,
       apps: config.apps,
       commands: identify(root, config.commands),
+      settings: config.settings,
       saved: true,
     };
   } catch (error) {
@@ -105,6 +109,7 @@ async function read(
       root,
       apps: [],
       commands: [],
+      settings: {},
       saved: true,
       error: message(error),
     };

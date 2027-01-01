@@ -37,7 +37,7 @@ export function RunControls(props: ToolbarContext) {
   // Keyed by app, so an app keeps its choices while the list changes.
   const controllers = mapArray(
     projects.items,
-    (item) => createRunController(item, lists),
+    (item) => createRunController(item, lists, projects),
     { keyed: (item) => item.id },
   );
   const title = (id: string) => {

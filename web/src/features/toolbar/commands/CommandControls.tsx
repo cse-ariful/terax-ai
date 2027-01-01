@@ -3,6 +3,8 @@ import { listFolders } from "@/features/toolbar/commands/folder";
 import {
   commandFolder,
   displayName,
+  needsHome,
+  otherFolder,
   type ProjectCommand,
 } from "@/features/toolbar/commands/model";
 import {
@@ -29,6 +31,7 @@ import {
 import { Button } from "@/ui/button";
 import { AlertDialog } from "@/ui/dialog";
 import { Portal } from "@solidjs/web";
+import { homeDir } from "@tauri-apps/api/path";
 import { createEffect, createSignal, Loading, lazy, Show } from "solid-js";
 
 const LogPanel = lazy(() => import("@/features/toolbar/run/LogPanel"), {
@@ -67,6 +70,14 @@ export function CommandControls(props: ToolbarContext) {
     return loaded && loaded.root === root() ? loaded : undefined;
   };
   const saved = () => current()?.commands ?? [];
+  const [home, setHome] = createSignal<string>();
+  // Asked for only where a command's folder starts at it.
+  createEffect(
+    () => saved().some((command) => needsHome(command.folder)),
+    (needed) => {
+      if (needed) void homeDir().then(setHome);
+    },
+  );
   /** A command from the project's file, waiting for a first yes. */
   const [asking, setAsking] = createSignal<{
     command: ProjectCommand;
@@ -98,6 +109,11 @@ export function CommandControls(props: ToolbarContext) {
     if (!path) return [];
     return listFolders(path, parent, props.workspace ?? null);
   };
+
+  const elsewhere = (command: ProjectCommand, base?: string) =>
+    base
+      ? otherFolder(base, command.folder, props.folder ?? undefined, home())
+      : undefined;
 
   const shownLog = () => {
     const target = logTarget();
@@ -165,6 +181,7 @@ export function CommandControls(props: ToolbarContext) {
                 canAdd={!!root() && !current()?.error}
                 saved={saved()}
                 folders={folders}
+                otherFolder={elsewhere}
                 onSave={(next, previous) => {
                   const { id: _, ...entry } = next;
                   update({ kind: "saveCommand", previous, next: entry });

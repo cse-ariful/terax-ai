@@ -1,5 +1,6 @@
 import type { RunController } from "@/features/toolbar/run/controller";
 import { FailureBanner } from "@/features/toolbar/run/FailureBanner";
+import { shortPath } from "@/features/toolbar/run/folders";
 import { KIND_LABEL } from "@/features/toolbar/run/model";
 import { DeviceMenu, TargetMenu } from "@/features/toolbar/run/RunMenus";
 import { RunStatusLine } from "@/features/toolbar/run/RunStatusLine";
@@ -16,11 +17,6 @@ import {
   StopIcon,
 } from "@hugeicons/core-free-icons";
 import { createSignal, Show } from "solid-js";
-
-const shortPath = (path: string) => {
-  const parts = path.split("/").filter(Boolean);
-  return parts.length > 2 ? `…/${parts.slice(-2).join("/")}` : path;
-};
 
 /** One app's run controls and status, in the right panel. */
 export function RunSection(props: {

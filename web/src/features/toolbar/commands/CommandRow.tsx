@@ -3,6 +3,7 @@ import { cn } from "@/core/utils";
 import {
   displayName,
   type ProjectCommand,
+  type RunFolder,
 } from "@/features/toolbar/commands/model";
 import {
   type CommandStatus,
@@ -15,6 +16,7 @@ import { MenuItem, MenuSeparator } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
 import { toast } from "@/ui/toast";
 import {
+  Folder01Icon,
   MoreHorizontalIcon,
   PlayIcon,
   SourceCodeIcon,
@@ -68,6 +70,8 @@ export function CommandRow(props: {
   status?: CommandStatus;
   /** Names the project of a command that is not this one's. */
   project?: string;
+  /** Set where it runs outside the current folder. */
+  folder?: RunFolder;
   onRun: () => void;
   onStop: () => void;
   onOpenLog: () => void;
@@ -107,6 +111,22 @@ export function CommandRow(props: {
           <span class="truncate font-medium">
             {props.project ? `${props.project} · ${name()}` : name()}
           </span>
+          <Show when={props.folder}>
+            {(folder) => (
+              <span
+                class="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground"
+                title={folder().path}
+              >
+                <Icon
+                  icon={Folder01Icon}
+                  size={11}
+                  strokeWidth={1.75}
+                  class="size-[11px] shrink-0"
+                />
+                <span class="truncate">{folder().label}</span>
+              </span>
+            )}
+          </Show>
           <Subtitle command={props.command.command} status={props.status} />
         </span>
       </button>

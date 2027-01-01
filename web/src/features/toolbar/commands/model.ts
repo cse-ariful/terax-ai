@@ -1,3 +1,5 @@
+import { normalizePath, shortPath } from "@/features/toolbar/run/folders";
+
 /** A terminal command saved on a project. */
 export type ProjectCommand = {
   id: string;
@@ -48,6 +50,30 @@ export const expandHome = (path: string, home: string) =>
   path.replace(HOME, home.replace(/[\\/]+$/, ""));
 
 export const needsHome = (path: string) => HOME.test(path);
+
+export type RunFolder = { label: string; path: string };
+
+const resolved = (path: string) => normalizePath(path.replace(/\\/g, "/"));
+
+/** The folder a command runs in, where that is not the `current` one. */
+export function otherFolder(
+  root: string,
+  folder: string,
+  current?: string,
+  home?: string,
+): RunFolder | undefined {
+  const typed = commandFolder(root, folder);
+  const full = home ? expandHome(typed, home) : typed;
+  if (needsHome(full)) return { label: full, path: full };
+  const path = resolved(full);
+  const here = current && resolved(current);
+  if (path === here) return undefined;
+  const label =
+    here && path.startsWith(`${here}/`)
+      ? `./${path.slice(here.length + 1)}`
+      : shortPath(path);
+  return { label, path };
+}
 
 // Colour and cursor codes would show as junk in the log.
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, "g");

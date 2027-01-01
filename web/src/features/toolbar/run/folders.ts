@@ -8,6 +8,22 @@ export function normalizePath(path: string): string {
   return `/${kept.join("/")}`;
 }
 
+/** `path` as seen from `root`, which reads the same on every computer. */
+export function relativeFolder(root: string, path: string): string {
+  const from = normalizePath(root).split("/").filter(Boolean);
+  const to = normalizePath(path).split("/").filter(Boolean);
+  let shared = 0;
+  while (shared < from.length && from[shared] === to[shared]) shared++;
+  const up = from.slice(shared).map(() => "..");
+  return [...up, ...to.slice(shared)].join("/") || ".";
+}
+
+/** The last two parts of a path, for a narrow place. */
+export function shortPath(path: string): string {
+  const parts = path.split("/").filter(Boolean);
+  return parts.length > 2 ? `…/${parts.slice(-2).join("/")}` : path;
+}
+
 /** The app folders saved on a project, as typed. */
 export function parseFolders(stored: string | null): string[] {
   try {

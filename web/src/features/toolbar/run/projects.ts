@@ -9,7 +9,11 @@ import { appKey, isTrusted, trust } from "@/features/toolbar/config/trust";
 import { runOutlet } from "@/features/toolbar/outlets";
 import { projectRoot } from "@/features/toolbar/projectRoot";
 import type { ToolbarContext } from "@/features/toolbar/registry";
-import { folderName, normalizePath } from "@/features/toolbar/run/folders";
+import {
+  folderName,
+  normalizePath,
+  relativeFolder,
+} from "@/features/toolbar/run/folders";
 import {
   logTarget,
   runTarget,
@@ -36,6 +40,8 @@ export type ProjectItem = {
   folder?: string;
   /** A folder outside the project, which waits to be allowed. */
   locked?: boolean;
+  /** Names the app in the project's file. Unset for one of another project. */
+  key?: string;
 };
 
 type Scan = { path: string; app: Detection | null; locked?: boolean };
@@ -67,6 +73,9 @@ export function createProjects(props: ToolbarContext) {
   const added = createMemo(() =>
     listedApps() ? listedApps().split("\n") : [],
   );
+
+  // Kept apart, so that saving a pick does not scan the apps again.
+  const local = createMemo(() => current()?.saved === false);
 
   const pathOf = async (base: string, folder: string) =>
     normalizePath(await resolveFolder(base, folder));
@@ -152,7 +161,7 @@ export function createProjects(props: ToolbarContext) {
       base: root(),
       folders: added(),
       // Without a file, every folder listed was added on this computer.
-      local: current()?.saved === false,
+      local: local(),
       focused: focused(),
       shown: !!runOutlet(),
     }),
@@ -196,6 +205,9 @@ export function createProjects(props: ToolbarContext) {
     const listed = new Map<string, ProjectItem>();
     const results = scanned();
     const current = here();
+    const base = root();
+    const keyOf = (path: string) =>
+      base ? relativeFolder(base, path) : undefined;
     for (const folder of added()) {
       const found =
         results && results.base === root() && results.folders.get(folder);
@@ -207,15 +219,23 @@ export function createProjects(props: ToolbarContext) {
         name: found.app?.project.name ?? folderName(found.path),
         folder,
         locked: found.locked,
+        key: keyOf(id),
       });
     }
     const own = current && !listed.has(current.project.path) ? current : null;
-    const all: ProjectItem[] = own
-      ? [
-          { id: own.project.path, app: own, name: own.project.name },
-          ...listed.values(),
-        ]
-      : Array.from(listed.values());
+    const all: ProjectItem[] = Array.from(listed.values());
+    if (own) {
+      const path = own.project.path;
+      const key = keyOf(path);
+      // The root is looked up apart from the app, and may still be the last one.
+      const outside = key === ".." || key?.startsWith("../");
+      all.unshift({
+        id: path,
+        app: own,
+        name: own.project.name,
+        key: outside ? undefined : key,
+      });
+    }
     const live = running();
     // One left behind stays listed until it ends.
     for (const id of live ? live.split("\n") : []) {
@@ -269,7 +289,33 @@ export function createProjects(props: ToolbarContext) {
     void updateConfig(base, props.workspace ?? null, {
       kind: "removeApp",
       folder: item.folder,
+      app: item.key,
     }).catch(reportConfigError);
+  };
+
+  /** What the project's file holds for one of an app's picks. */
+  const setting = (item: ProjectItem, name: string) =>
+    item.key === undefined ? undefined : current()?.settings[item.key]?.[name];
+
+  /**
+   * Writes a pick to the project's file, starting one if needed, and resolves
+   * with whether it did. Undefined where the pick has no place in a file.
+   */
+  const save = (item: ProjectItem, name: string, value: string) => {
+    const base = root();
+    if (!base || item.key === undefined || current()?.error) return undefined;
+    return updateConfig(base, props.workspace ?? null, {
+      kind: "setSetting",
+      app: item.key,
+      name,
+      value,
+    }).then(
+      () => true,
+      (error) => {
+        reportConfigError(error);
+        return false;
+      },
+    );
   };
 
   /** Trusts a folder outside the project that its file lists. */
@@ -282,7 +328,19 @@ export function createProjects(props: ToolbarContext) {
 
   const error = () => current()?.error;
 
-  return { root, items, inspect, add, remove, allow, error, adding, setAdding };
+  return {
+    root,
+    items,
+    inspect,
+    add,
+    remove,
+    allow,
+    setting,
+    save,
+    error,
+    adding,
+    setAdding,
+  };
 }
 
 export type Projects = ReturnType<typeof createProjects>;

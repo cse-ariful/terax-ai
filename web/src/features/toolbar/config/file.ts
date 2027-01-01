@@ -13,28 +13,40 @@ import {
 /** A command as the file holds it. */
 export type CommandEntry = Omit<ProjectCommand, "id">;
 
-export type ProjectConfig = { apps: string[]; commands: CommandEntry[] };
+/** An app's picks, such as `scheme` and `device`. */
+export type RunSettings = Record<string, string>;
+
+export type ProjectConfig = {
+  apps: string[];
+  commands: CommandEntry[];
+  /** Keyed by the app's folder, from the project's root. */
+  settings: Record<string, RunSettings>;
+};
 
 export type ConfigChange =
   | { kind: "addApp"; folder: string }
-  | { kind: "removeApp"; folder: string }
+  | { kind: "removeApp"; folder: string; app?: string }
+  | { kind: "setSetting"; app: string; name: string; value: string }
   | { kind: "saveCommand"; previous?: ProjectCommand; next: CommandEntry }
   | { kind: "removeCommand"; previous: ProjectCommand };
 
 const HEADER =
-  " Run configurations for Terax: app folders and custom commands.";
+  " Run configurations for Terax: app folders, run settings and custom commands.";
 
 function open(source: string): Document {
   const document = parseDocument(source);
   const [error] = document.errors;
   if (error) throw new Error(error.message.split("\n")[0]);
   if (document.contents !== null && !isMap(document.contents))
-    throw new Error("It should hold apps and commands");
+    throw new Error("It should hold apps, settings and commands");
   for (const key of ["apps", "commands"]) {
     const node = document.get(key);
     if (node !== undefined && node !== null && !isSeq(node))
       throw new Error(`${key} should be a list`);
   }
+  const settings = document.get("settings");
+  if (settings !== undefined && settings !== null && !isMap(settings))
+    throw new Error("settings should be a map of app folders");
   return document;
 }
 
@@ -59,6 +71,24 @@ function readCommand(node: unknown): CommandEntry | undefined {
 const same = (a: CommandEntry | undefined, b: CommandEntry) =>
   a?.name === b.name && a.command === b.command && a.folder === b.folder;
 
+function readSettings(node: unknown): Record<string, RunSettings> {
+  if (!isMap(node)) return {};
+  const entries = (map: YAMLMap) =>
+    map.items.map(({ key, value }) => [
+      text(isScalar(key) ? key.value : key),
+      value,
+    ]) as [string, unknown][];
+  return Object.fromEntries(
+    entries(node).flatMap(([app, picks]) => {
+      if (!isMap(picks)) return [];
+      const read = entries(picks)
+        .map(([name, value]) => [name, readApp(value)])
+        .filter(([, value]) => value);
+      return [[app, Object.fromEntries(read)]];
+    }),
+  );
+}
+
 export function parseConfig(source: string): ProjectConfig {
   const document = open(source);
   const items = (key: string): unknown[] => {
@@ -68,6 +98,7 @@ export function parseConfig(source: string): ProjectConfig {
   return {
     apps: items("apps").map(readApp).filter(Boolean),
     commands: items("commands").flatMap((node) => readCommand(node) ?? []),
+    settings: readSettings(document.get("settings")),
   };
 }
 
@@ -80,6 +111,18 @@ function list(document: Document, key: string): YAMLSeq {
   const seq = node as YAMLSeq;
   seq.flow = false;
   return seq;
+}
+
+/** The map under `key`, made where there is none. */
+function childMap(parent: Document | YAMLMap, key: string, document: Document) {
+  let node = parent.get(key);
+  if (!isMap(node)) {
+    node = document.createNode({});
+    parent.set(key, node);
+  }
+  const found = node as YAMLMap;
+  found.flow = false;
+  return found;
 }
 
 function drop(
@@ -103,9 +146,20 @@ function apply(document: Document, change: ConfigChange) {
         apps.add(document.createNode(change.folder));
       return;
     }
-    case "removeApp":
+    case "removeApp": {
       drop(document, "apps", (node) => readApp(node) === change.folder);
+      const settings = document.get("settings");
+      if (!change.app || !isMap(settings)) return;
+      settings.delete(change.app);
+      if (!settings.items.length) document.delete("settings");
       return;
+    }
+    case "setSetting": {
+      const settings = childMap(document, "settings", document);
+      const app = childMap(settings, change.app, document);
+      app.set(change.name, change.value);
+      return;
+    }
     case "saveCommand": {
       const commands = list(document, "commands");
       const { previous, next } = change;
