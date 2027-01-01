@@ -5,7 +5,7 @@ import {
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/Icon";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
-import { createSignal, onSettled } from "solid-js";
+import { createSignal, type Element, onSettled } from "solid-js";
 
 const WIDTH_KEY = "terax.rightPanel.width";
 const DEFAULT_WIDTH = 320;
@@ -24,7 +24,7 @@ function storedWidth() {
   }
 }
 
-export function RightPanel(props: { onClose: () => void }) {
+export function RightPanel(props: { onClose: () => void; children: Element }) {
   let panel!: HTMLElement;
   const gesture = {};
   onSettled(() => () => endTerminalResizeInteraction(gesture));
@@ -95,7 +95,7 @@ export function RightPanel(props: { onClose: () => void }) {
       />
       <div class="terax-pane flex h-full min-h-0 flex-col">
         <header class="flex h-8 shrink-0 items-center justify-between border-b border-border pr-1 pl-3 text-xs">
-          <span class="truncate font-medium">Panel</span>
+          <span class="truncate font-medium">Project</span>
           <Button
             variant="ghost"
             size="icon-xs"
@@ -106,9 +106,7 @@ export function RightPanel(props: { onClose: () => void }) {
             <Icon icon={Cancel01Icon} size={13} strokeWidth={1.75} />
           </Button>
         </header>
-        <p class="flex min-h-0 flex-1 items-center justify-center px-4 text-center text-xs text-muted-foreground">
-          Nothing here yet.
-        </p>
+        {props.children}
       </div>
     </aside>
   );

@@ -71,8 +71,7 @@ import {
   loadTerminalDiagnostics,
   terminalDiagnosticsEnabled,
 } from "@/features/terminal";
-import { DockOutlet } from "@/features/toolbar/DockOutlet";
-import { barDocked } from "@/features/toolbar/dock";
+import { HeaderOutlet, PanelOutlet } from "@/features/toolbar/OutletHosts";
 import { ToolbarSlot } from "@/features/toolbar/ToolbarSlot";
 import { UpdaterNotice } from "@/features/updater";
 import { Button } from "@/ui/button";
@@ -887,8 +886,7 @@ export function App(props: {
           registerSearchFocus={(fn) => {
             focusSearch = fn;
           }}
-          extensions={<DockOutlet />}
-          collapseSearch={barDocked()}
+          extensions={<HeaderOutlet />}
           spaceSwitcher={
             <SpaceSwitcher
               open={overview()}
@@ -930,7 +928,7 @@ export function App(props: {
         />
       </Show>
       <main class="zoom-content flex min-h-0 flex-1">
-        <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <div class="flex min-h-0 min-w-0 flex-1 flex-col">
           <Sidebar
             controller={sidebar}
             changedCount={repo()?.changedCount}
@@ -1022,12 +1020,14 @@ export function App(props: {
               </div>
             </div>
           </Sidebar>
-          {/* Floats over the content, and so stays in zen mode. */}
+          {/* Renders into the header and the right panel. */}
           <ToolbarSlot folder={root()} workspace={environment()} />
         </div>
         <Show when={rightPanel.open()}>
           <Loading>
-            <RightPanel onClose={rightPanel.close} />
+            <RightPanel onClose={rightPanel.close}>
+              <PanelOutlet />
+            </RightPanel>
           </Loading>
         </Show>
       </main>

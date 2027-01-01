@@ -1,8 +1,8 @@
 import { writeClipboardText } from "@/core/textClipboard";
 import { createTerminalVisualSettings } from "@/features/terminal/terminalSettings";
+import type { createLogBuffer } from "@/features/toolbar/run/logBuffer";
 import type { LogFilter } from "@/features/toolbar/run/logFilter";
 import { createLogView } from "@/features/toolbar/run/logView";
-import { runLog } from "@/features/toolbar/run/session";
 import { Button } from "@/ui/button";
 import { Icon } from "@/ui/Icon";
 import { toast } from "@/ui/toast";
@@ -53,14 +53,15 @@ function Tool(props: {
 }
 
 type LogView = ReturnType<typeof createLogView>;
+type Log = ReturnType<typeof createLogBuffer>;
 
 // A child of the portal, so its element exists by the time it settles.
-function LogOutput(props: { onView: (view: LogView) => void }) {
+function LogOutput(props: { log: Log; onView: (view: LogView) => void }) {
   // Unscaled, because the editor theme applies the app zoom itself.
   const { font } = createTerminalVisualSettings(false);
   let host!: HTMLDivElement;
   onSettled(() => {
-    const view = createLogView(host, runLog);
+    const view = createLogView(host, props.log);
     props.onView(view);
     return view.destroy;
   });
@@ -76,15 +77,19 @@ function LogOutput(props: { onView: (view: LogView) => void }) {
   );
 }
 
-export function LogPanel(props: { title: string; onClose: () => void }) {
+export function LogPanel(props: {
+  title: string;
+  log: Log;
+  onClose: () => void;
+}) {
   let log: LogView | undefined;
   const [filter, setFilter] = createSignal<LogFilter>({
     text: "",
     errorsOnly: false,
   });
   const [wrap, setWrap] = createSignal(true);
-  const [dropped, setDropped] = createSignal(runLog.dropped());
-  onSettled(() => runLog.subscribe(() => setDropped(runLog.dropped())));
+  const [dropped, setDropped] = createSignal(props.log.dropped());
+  onSettled(() => props.log.subscribe(() => setDropped(props.log.dropped())));
   const applyFilter = (next: LogFilter) => {
     setFilter(next);
     log?.setFilter(next);
@@ -122,7 +127,7 @@ export function LogPanel(props: { title: string; onClose: () => void }) {
       <section
         ref={panel}
         style={{ height: `${height()}px` }}
-        aria-label="Run log"
+        aria-label={props.title}
         data-run-log=""
         tabindex={-1}
         class="order-last flex max-h-[80%] shrink-0 flex-col overflow-hidden border-t border-border bg-card text-card-foreground"
@@ -140,7 +145,7 @@ export function LogPanel(props: { title: string; onClose: () => void }) {
         <div
           role="separator"
           aria-orientation="horizontal"
-          aria-label="Resize run log"
+          aria-label="Resize log"
           aria-valuemin={MIN_HEIGHT}
           aria-valuenow={height()}
           tabindex={0}
@@ -214,10 +219,14 @@ export function LogPanel(props: { title: string; onClose: () => void }) {
             icon={ArrowDownDoubleIcon}
             onClick={() => log?.jumpToEnd()}
           />
-          <Tool label="Clear" icon={Delete02Icon} onClick={runLog.clear} />
+          <Tool
+            label="Clear"
+            icon={Delete02Icon}
+            onClick={() => props.log.clear()}
+          />
           <Tool label="Copy shown lines" icon={Copy01Icon} onClick={copy} />
           <Tool
-            label="Close run log"
+            label="Close log"
             icon={Cancel01Icon}
             onClick={() => props.onClose()}
           />
@@ -228,6 +237,7 @@ export function LogPanel(props: { title: string; onClose: () => void }) {
           </p>
         </Show>
         <LogOutput
+          log={props.log}
           onView={(view) => {
             log = view;
           }}

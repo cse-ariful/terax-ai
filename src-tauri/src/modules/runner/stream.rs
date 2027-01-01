@@ -68,6 +68,14 @@ pub fn stop(owner: &str) {
         .for_each(|(_, session)| session.stop());
 }
 
+/// Stops every run whose owner starts with `prefix`.
+pub fn stop_prefixed(prefix: &str) {
+    lock(&SESSIONS)
+        .iter()
+        .filter(|(label, _)| label.starts_with(prefix))
+        .for_each(|(_, session)| session.stop());
+}
+
 /// Signals a window's run to hot reload, or to restart the app.
 pub fn reload(owner: &str, restart: bool) -> Result<(), String> {
     let pid = lock(&SESSIONS)

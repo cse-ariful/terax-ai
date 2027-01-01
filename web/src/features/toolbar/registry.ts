@@ -21,4 +21,12 @@ export const toolbarExtensions: readonly ToolbarExtension[] = [
       export: "RunControls",
     }),
   },
+  {
+    id: "commands",
+    available: () => true,
+    component: lazy(
+      () => import("@/features/toolbar/commands/CommandControls"),
+      { export: "CommandControls" },
+    ),
+  },
 ];

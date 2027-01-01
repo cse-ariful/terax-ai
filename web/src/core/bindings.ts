@@ -232,6 +232,9 @@ export const commands = {
 	runnerTargets: (kind: RunKind, project: RunProject, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("runner_targets", { kind, project }, options),
 	runnerRun: (kind: RunKind, request: RunRequest_Deserialize, onEvent: Channel<RunEvent>, options?: InvokeOptions) => __TAURI_INVOKE<null>("runner_run", { kind, request, onEvent }, options),
 	runnerStop: (options?: InvokeOptions) => __TAURI_INVOKE<void>("runner_stop", undefined, options),
+	/**  Starts a command, stopping an earlier run of it. Resolves with its exit code. */
+	runnerCommandRun: (id: string, command: string, cwd: string, onOutput: Channel<string>, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("runner_command_run", { id, command, cwd, onOutput }, options),
+	runnerCommandStop: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("runner_command_stop", { id }, options),
 	/**  Hot reloads the running app, or restarts it with `restart`. */
 	runnerReload: (restart: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("runner_reload", { restart }, options),
 	wslListDistros: (options?: InvokeOptions) => __TAURI_INVOKE<WslDistro[]>("wsl_list_distros", undefined, options),

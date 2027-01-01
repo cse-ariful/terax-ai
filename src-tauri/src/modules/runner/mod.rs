@@ -1,6 +1,7 @@
 //! Builds and runs apps. Each kind of project implements `Runner`.
 
 mod android;
+pub mod command;
 mod exec;
 mod flutter;
 mod ios;

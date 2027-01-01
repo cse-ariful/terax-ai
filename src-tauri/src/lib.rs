@@ -374,6 +374,8 @@ command_group!(
         modules::runner::runner_targets,
         modules::runner::runner_run,
         modules::runner::runner_stop,
+        modules::runner::command::runner_command_run,
+        modules::runner::command::runner_command_stop,
         modules::runner::runner_reload,
         workspace::wsl_list_distros,
         workspace::wsl_default_distro,
@@ -696,6 +698,7 @@ pub fn run() {
                     ..
                 } => {
                     app.state::<modules::palette::PaletteState>().close(&label);
+                    modules::runner::command::window_closed(&label);
                     if let Some(state) = app.try_state::<modules::state_stream::StateStream>() {
                         state.close(&label, app);
                         modules::agent_state::close_window(app, &label);

@@ -1,5 +1,9 @@
 import { commands, type RunDevice, type RunEvent } from "@/core/commands";
 import { createLogBuffer } from "@/features/toolbar/run/logBuffer";
+import {
+  createLogSummary,
+  EMPTY_SUMMARY,
+} from "@/features/toolbar/run/logSummary";
 import type { DetectedProject, Runner } from "@/features/toolbar/run/runner";
 import { toast } from "@/ui/toast";
 import { Channel } from "@tauri-apps/api/core";
@@ -17,13 +21,17 @@ export type RunStatus = {
   runner: Runner;
   project: string;
   error?: string;
+  startedAt: number;
+  /** Set once the run is over. */
+  endedAt?: number;
 };
 
 // Module state: the run outlives the controls that show it.
 export const runLog = createLogBuffer();
 const [run, setRun] = createSignal<RunStatus>();
+const [runSummary, setRunSummary] = createSignal(EMPTY_SUMMARY);
 
-export { run };
+export { run, runSummary };
 
 let latest = 0;
 let preparing = false;
@@ -40,25 +48,42 @@ export async function startRun(
   preparing = true;
   const id = ++latest;
   let settled = false;
+  const startedAt = Date.now();
+  const summarize = createLogSummary();
+  const write = (text: string) => {
+    runLog.push(text);
+    setRunSummary(summarize(text));
+  };
   const report = (phase: RunStatus["phase"], error?: string) => {
     if (id !== latest) return;
     preparing = phase === "building" || phase === "launching";
-    setRun({ phase, runner, project: project.path, error });
+    const over =
+      phase === "stopped" || phase === "finished" || phase === "failed";
+    const endedAt = over ? Date.now() : undefined;
+    setRun({
+      phase,
+      runner,
+      project: project.path,
+      error,
+      startedAt,
+      endedAt,
+    });
   };
 
   runLog.clear();
+  setRunSummary(EMPTY_SUMMARY);
   report("building");
   const events = new Channel<RunEvent>();
   events.onmessage = (event) => {
     // A newer run owns the log, even while this one is still winding down.
     if (id !== latest) return;
-    if (event.kind === "output") runLog.push(event.text);
+    if (event.kind === "output") write(event.text);
     else if (!settled && stopped !== id) report(event.phase);
   };
 
   const reportStopped = () => {
     if (id !== latest) return;
-    runLog.push("\nStopped\n");
+    write("\nStopped\n");
     report("stopped");
   };
 
@@ -80,7 +105,7 @@ export async function startRun(
     settled = true;
     if (stopped === id) return reportStopped();
     if (id !== latest) return;
-    runLog.push(`\nRun failed: ${String(error)}\n`);
+    write(`\nRun failed: ${String(error)}\n`);
     report("failed", String(error));
     toast("Run failed", { description: String(error) });
   }
