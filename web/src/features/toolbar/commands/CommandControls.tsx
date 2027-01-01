@@ -1,24 +1,33 @@
 import { CommandsSection } from "@/features/toolbar/commands/CommandsSection";
 import { listFolders } from "@/features/toolbar/commands/folder";
 import {
+  commandFolder,
   displayName,
   type ProjectCommand,
-  parseCommands,
-  saveCommand,
 } from "@/features/toolbar/commands/model";
 import {
   commandLog,
   forgetCommand,
+  startCommand,
   statuses,
 } from "@/features/toolbar/commands/session";
+import type { ConfigChange } from "@/features/toolbar/config/file";
+import {
+  createProjectConfig,
+  reportConfigError,
+  updateConfig,
+} from "@/features/toolbar/config/store";
+import { commandKey, isTrusted, trust } from "@/features/toolbar/config/trust";
 import { commandsOutlet } from "@/features/toolbar/outlets";
-import { commandsKey, projectRoot } from "@/features/toolbar/projectRoot";
+import { projectRoot } from "@/features/toolbar/projectRoot";
 import type { ToolbarContext } from "@/features/toolbar/registry";
 import {
   logTarget,
   runOfTarget,
   setLogTarget,
 } from "@/features/toolbar/run/logTarget";
+import { Button } from "@/ui/button";
+import { AlertDialog } from "@/ui/dialog";
 import { Portal } from "@solidjs/web";
 import { createEffect, createSignal, Loading, lazy, Show } from "solid-js";
 
@@ -26,18 +35,9 @@ const LogPanel = lazy(() => import("@/features/toolbar/run/LogPanel"), {
   export: "LogPanel",
 });
 
-function load(root: string): ProjectCommand[] {
-  try {
-    return parseCommands(localStorage.getItem(commandsKey(root)));
-  } catch {
-    return [];
-  }
-}
-
-/** Keeps the project's saved commands and shows them in the right panel. */
+/** Shows the project's commands in the right panel, and runs them. */
 export function CommandControls(props: ToolbarContext) {
   const [root, setRoot] = createSignal<string>();
-  const [saved, setSaved] = createSignal<ProjectCommand[]>([]);
 
   createEffect(
     () => ({
@@ -61,26 +61,37 @@ export function CommandControls(props: ToolbarContext) {
       };
     },
   );
-  createEffect(root, (path) => {
-    setSaved(path ? load(path) : []);
-  });
+  const config = createProjectConfig(root, () => props.workspace);
+  const current = () => {
+    const loaded = config();
+    return loaded && loaded.root === root() ? loaded : undefined;
+  };
+  const saved = () => current()?.commands ?? [];
+  /** A command from the project's file, waiting for a first yes. */
+  const [asking, setAsking] = createSignal<{
+    command: ProjectCommand;
+    root: string;
+  }>();
 
-  // Read again before writing, as another window may have changed the list.
-  const update = (change: (list: ProjectCommand[]) => ProjectCommand[]) => {
+  const update = (change: ConfigChange) => {
     const path = root();
     if (!path) return;
-    const next = change(load(path));
-    setSaved(next);
-    try {
-      localStorage.setItem(commandsKey(path), JSON.stringify(next));
-    } catch {
-      /* storage may be unavailable */
-    }
+    void updateConfig(path, props.workspace ?? null, change).catch(
+      reportConfigError,
+    );
   };
-  const remove = (id: string) => {
-    if (logTarget() === id) setLogTarget(undefined);
-    forgetCommand(id);
-    update((list) => list.filter((command) => command.id !== id));
+  const run = (command: ProjectCommand) => {
+    const path = root();
+    if (!path) return;
+    // A repository's file can hold anything, so what it names is shown first.
+    if (current()?.saved && !isTrusted(path, commandKey(command)))
+      setAsking({ command, root: path });
+    else void startCommand(command, path);
+  };
+  const remove = (command: ProjectCommand) => {
+    if (logTarget() === command.id) setLogTarget(undefined);
+    forgetCommand(command.id);
+    update({ kind: "removeCommand", previous: command });
   };
   const folders = async (parent: string) => {
     const path = root();
@@ -111,17 +122,54 @@ export function CommandControls(props: ToolbarContext) {
           </Loading>
         )}
       </Show>
+      <Show when={asking()} keyed>
+        {({ command, root }) => (
+          <AlertDialog
+            title={`Run ${displayName(command)}?`}
+            description="It comes from .terax.yaml and has not been run on this computer."
+            onDismiss={() => setAsking(undefined)}
+          >
+            <code class="block max-h-32 overflow-auto rounded-lg bg-foreground/5 p-2 font-mono text-xs break-all whitespace-pre-wrap">
+              {command.command}
+            </code>
+            <p class="text-xs break-all text-muted-foreground">
+              In {commandFolder(root, command.folder)}
+            </p>
+            <div class="flex justify-end gap-2">
+              <Button
+                data-dialog-initial-focus
+                variant="ghost"
+                onClick={() => setAsking(undefined)}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={() => {
+                  setAsking(undefined);
+                  trust(root, commandKey(command));
+                  void startCommand(command, root);
+                }}
+              >
+                Run
+              </Button>
+            </div>
+          </AlertDialog>
+        )}
+      </Show>
       <Show when={commandsOutlet()} keyed>
         {(outlet) => (
           <Portal mount={outlet}>
             <Show when={root() || statuses().size}>
               <CommandsSection
                 root={root()}
+                canAdd={!!root() && !current()?.error}
                 saved={saved()}
                 folders={folders}
-                onSave={(command) =>
-                  update((list) => saveCommand(list, command))
-                }
+                onSave={(next, previous) => {
+                  const { id: _, ...entry } = next;
+                  update({ kind: "saveCommand", previous, next: entry });
+                }}
+                onRun={run}
                 onDelete={remove}
               />
             </Show>

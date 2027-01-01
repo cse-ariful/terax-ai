@@ -4,6 +4,7 @@ import { Icon } from "@/ui/Icon";
 import {
   CancelCircleIcon,
   CheckmarkCircle02Icon,
+  LeftToRightListBulletIcon,
   Loading03Icon,
   StopCircleIcon,
 } from "@hugeicons/core-free-icons";
@@ -31,11 +32,12 @@ const PHASE_ICON = {
 
 const count = (n: number, one: string) => `· ${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** Phase, duration, diagnostics and progress of a run. Opens the log. */
+/** Phase, duration, diagnostics and progress of a run. Shows and hides its log. */
 export function RunStatusLine(props: {
   status: RunStatus;
   summary: Run["summary"];
-  onOpenLog: () => void;
+  logOpen: boolean;
+  onToggleLog: () => void;
 }) {
   const live = () => props.status.endedAt === undefined;
   const elapsed = createElapsed(
@@ -47,11 +49,12 @@ export function RunStatusLine(props: {
   return (
     <button
       type="button"
-      title="Open the log"
-      class="flex w-full min-w-0 flex-col gap-0.5 rounded-lg px-2 py-1 text-left text-[11px] outline-none hover:bg-foreground/5 focus-visible:bg-foreground/10"
-      onClick={() => props.onOpenLog()}
+      title={props.logOpen ? "Hide the log" : "Show the log"}
+      aria-pressed={props.logOpen ? "true" : "false"}
+      class="flex w-full min-w-0 flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left text-[11px] outline-none hover:bg-foreground/5 focus-visible:bg-foreground/10 aria-pressed:bg-muted"
+      onClick={() => props.onToggleLog()}
     >
-      <span class="flex flex-wrap items-center gap-x-1.5">
+      <span class="flex w-full flex-wrap items-center gap-x-1.5">
         <Icon
           icon={icon().icon}
           size={12}
@@ -72,6 +75,13 @@ export function RunStatusLine(props: {
             </span>
           )}
         </Show>
+        {/* Says that the row can be pressed. */}
+        <Icon
+          icon={LeftToRightListBulletIcon}
+          size={12}
+          strokeWidth={2}
+          class="ml-auto size-3 shrink-0 text-muted-foreground"
+        />
       </span>
       <Show when={live() && props.summary.detail}>
         {(detail) => (

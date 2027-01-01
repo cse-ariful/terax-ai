@@ -15,6 +15,7 @@ import { createProjects } from "@/features/toolbar/run/projects";
 import { RunSection } from "@/features/toolbar/run/RunSection";
 import { runLog, runs } from "@/features/toolbar/run/session";
 import { CIRCLE_BUTTON } from "@/ui/circle-button";
+import { GROUP_CARD } from "@/ui/group-card";
 import { Icon } from "@/ui/Icon";
 import { PlusSignIcon } from "@hugeicons/core-free-icons";
 import { Portal } from "@solidjs/web";
@@ -80,11 +81,24 @@ export function RunControls(props: ToolbarContext) {
       <Show when={runOutlet()} keyed>
         {(outlet) => (
           <Portal mount={outlet}>
+            <Show when={projects.error()}>
+              {(error) => (
+                <section aria-label=".terax.yaml" class={[GROUP_CARD, "p-3"]}>
+                  <h2 class="text-xs font-semibold text-destructive">
+                    .terax.yaml could not be read
+                  </h2>
+                  <p class="text-[11px] break-words text-muted-foreground">
+                    {error()}
+                  </p>
+                </section>
+              )}
+            </Show>
             <For each={controllers()}>
               {(controller) => (
                 <RunSection
                   controller={controller}
                   onRemove={() => projects.remove(controller.item())}
+                  onAllow={() => projects.allow(controller.item())}
                 />
               )}
             </For>

@@ -11,7 +11,6 @@ import { Icon } from "@/ui/Icon";
 import {
   Cancel01Icon,
   FlashIcon,
-  LeftToRightListBulletIcon,
   PlayIcon,
   RotateClockwiseIcon,
   StopIcon,
@@ -27,6 +26,7 @@ const shortPath = (path: string) => {
 export function RunSection(props: {
   controller: RunController;
   onRemove: () => void;
+  onAllow: () => void;
 }) {
   const {
     item,
@@ -111,8 +111,8 @@ export function RunSection(props: {
             title={`Remove ${item().name}?`}
             description={
               inProgress()
-                ? "It stays listed until its run ends. Nothing on disk is deleted."
-                : "Nothing on disk is deleted. You can add the folder again with +."
+                ? "It is taken out of .terax.yaml, and stays listed until its run ends."
+                : "It is taken out of .terax.yaml. The folder itself is not touched."
             }
             onDismiss={() => setRemoving(false)}
           >
@@ -136,7 +136,21 @@ export function RunSection(props: {
             </div>
           </AlertDialog>
         </Show>
-        <Show when={!runnable()}>
+        <Show when={item().locked}>
+          <div class="flex items-center gap-2 px-2">
+            <p class="min-w-0 flex-1 text-[11px] text-muted-foreground">
+              This folder is outside the project.
+            </p>
+            <Button
+              size="xs"
+              variant="secondary"
+              onClick={() => props.onAllow()}
+            >
+              Allow
+            </Button>
+          </div>
+        </Show>
+        <Show when={!runnable() && !item().locked}>
           <p class="px-2 text-[11px] text-muted-foreground">
             No iOS, Android or Flutter app found in this folder.
           </p>
@@ -230,40 +244,25 @@ export function RunSection(props: {
               </p>
             )}
           </Show>
-          <Show when={status()}>
-            {(current) => (
-              <RunStatusLine
-                status={current()}
-                summary={summary()}
-                onOpenLog={openLog}
-              />
-            )}
-          </Show>
-          <Show when={failure()}>
-            {(failed) => (
-              <FailureBanner
-                text={failed().text}
-                onOpenLog={openLog}
-                onDismiss={() => setDismissed(failed().at)}
-              />
-            )}
-          </Show>
         </Show>
         <Show when={status()}>
-          <Button
-            variant="ghost"
-            size="sm"
-            class="justify-start gap-2 text-xs aria-pressed:bg-muted"
-            aria-pressed={logOpen() ? "true" : "false"}
-            onClick={toggleLog}
-          >
-            <Icon
-              icon={LeftToRightListBulletIcon}
-              size={14}
-              strokeWidth={1.75}
+          {(current) => (
+            <RunStatusLine
+              status={current()}
+              summary={summary()}
+              logOpen={logOpen()}
+              onToggleLog={toggleLog}
             />
-            Logs
-          </Button>
+          )}
+        </Show>
+        <Show when={failure()}>
+          {(failed) => (
+            <FailureBanner
+              text={failed().text}
+              onOpenLog={openLog}
+              onDismiss={() => setDismissed(failed().at)}
+            />
+          )}
         </Show>
       </div>
     </section>

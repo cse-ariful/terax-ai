@@ -33,16 +33,6 @@ export function parseCommands(stored: string | null): ProjectCommand[] {
   });
 }
 
-/** Adds the command, or replaces the one with its id. */
-export function saveCommand(
-  list: readonly ProjectCommand[],
-  next: ProjectCommand,
-): ProjectCommand[] {
-  return list.some((command) => command.id === next.id)
-    ? list.map((command) => (command.id === next.id ? next : command))
-    : [...list, next];
-}
-
 const HOME = /^~(?=$|[\\/])/;
 const ABSOLUTE = /^([A-Za-z]:|[\\/]|~(?=$|[\\/]))/;
 

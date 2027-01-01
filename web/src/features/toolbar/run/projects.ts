@@ -1,13 +1,15 @@
 import { commands } from "@/core/commands";
 import { resolveFolder } from "@/features/toolbar/commands/folder";
-import { runOutlet } from "@/features/toolbar/outlets";
-import { foldersKey, projectRoot } from "@/features/toolbar/projectRoot";
-import type { ToolbarContext } from "@/features/toolbar/registry";
 import {
-  folderName,
-  normalizePath,
-  parseFolders,
-} from "@/features/toolbar/run/folders";
+  createProjectConfig,
+  reportConfigError,
+  updateConfig,
+} from "@/features/toolbar/config/store";
+import { appKey, isTrusted, trust } from "@/features/toolbar/config/trust";
+import { runOutlet } from "@/features/toolbar/outlets";
+import { projectRoot } from "@/features/toolbar/projectRoot";
+import type { ToolbarContext } from "@/features/toolbar/registry";
+import { folderName, normalizePath } from "@/features/toolbar/run/folders";
 import {
   logTarget,
   runTarget,
@@ -32,25 +34,11 @@ export type ProjectItem = {
   name: string;
   /** Set for a folder that was added, which can be removed. */
   folder?: string;
+  /** A folder outside the project, which waits to be allowed. */
+  locked?: boolean;
 };
 
-type Scan = { path: string; app: Detection | null };
-
-function read(key: string) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function write(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* storage may be unavailable */
-  }
-}
+type Scan = { path: string; app: Detection | null; locked?: boolean };
 
 const folderOf = (typed: string) =>
   typed.trim().replace(/(?<=[^/])\/+$/, "") || ".";
@@ -61,7 +49,6 @@ const folderOf = (typed: string) =>
  */
 export function createProjects(props: ToolbarContext) {
   const [root, setRoot] = createSignal<string>();
-  const [added, setAdded] = createSignal<string[]>([]);
   const [adding, setAdding] = createSignal(false);
   const [focused, setFocused] = createSignal(0);
   const [here, setHere] = createSignal<Detection | null>(null);
@@ -70,12 +57,41 @@ export function createProjects(props: ToolbarContext) {
     folders: ReadonlyMap<string, Scan>;
   }>();
 
+  const config = createProjectConfig(root, () => props.workspace);
+  const current = () => {
+    const loaded = config();
+    return loaded && loaded.root === root() ? loaded : undefined;
+  };
+  // A string, so that a change to the commands does not scan the apps again.
+  const listedApps = createMemo(() => current()?.apps.join("\n") ?? "");
+  const added = createMemo(() =>
+    listedApps() ? listedApps().split("\n") : [],
+  );
+
   const pathOf = async (base: string, folder: string) =>
     normalizePath(await resolveFolder(base, folder));
 
-  async function scan(base: string, folder: string): Promise<Scan> {
+  /** Whether the folder is the project's own, following links. */
+  const within = async (base: string, path: string) => {
+    const [outer, inner] = await Promise.all(
+      [base, path].map((each) =>
+        commands.fsCanonicalize(each, props.workspace ?? null, null),
+      ),
+    );
+    return inner === outer || inner.startsWith(`${outer}/`);
+  };
+
+  async function scan(
+    base: string,
+    folder: string,
+    allowed: boolean,
+  ): Promise<Scan> {
     const workspace = props.workspace ?? null;
     const path = await pathOf(base, folder);
+    // The project's file can list any folder, so one outside is not trusted
+    // until the user of this computer says so.
+    if (!allowed && !(await within(base, path)))
+      return { path, app: null, locked: true };
     // The user added it, so it is trusted like a folder a terminal opened in.
     await commands.workspaceAuthorize(path, workspace);
     const app = await detectProject(path, projectFiles(props.workspace));
@@ -128,20 +144,21 @@ export function createProjects(props: ToolbarContext) {
       };
     },
   );
-  createEffect(root, (base) => {
-    setAdded(base ? parseFolders(read(foldersKey(base))) : []);
+  createEffect(root, () => {
     setAdding(false);
   });
   createEffect(
     () => ({
       base: root(),
       folders: added(),
+      // Without a file, every folder listed was added on this computer.
+      local: current()?.saved === false,
       focused: focused(),
       shown: !!runOutlet(),
     }),
-    ({ base, folders, shown }) => {
+    ({ base, folders, local, shown }) => {
       if (!base || !shown) return;
-      let current = true;
+      let live = true;
       const missing = (folder: string): Scan => ({
         path: normalizePath(`${base}/${folder}`),
         app: null,
@@ -151,14 +168,18 @@ export function createProjects(props: ToolbarContext) {
           async (folder) =>
             [
               folder,
-              await scan(base, folder).catch(() => missing(folder)),
+              await scan(
+                base,
+                folder,
+                local || isTrusted(base, appKey(folder)),
+              ).catch(() => missing(folder)),
             ] as const,
         ),
       ).then((results) => {
-        if (current) setScanned({ base, folders: new Map(results) });
+        if (live) setScanned({ base, folders: new Map(results) });
       });
       return () => {
-        current = false;
+        live = false;
       };
     },
   );
@@ -185,6 +206,7 @@ export function createProjects(props: ToolbarContext) {
         app: found.app,
         name: found.app?.project.name ?? folderName(found.path),
         folder,
+        locked: found.locked,
       });
     }
     const own = current && !listed.has(current.project.path) ? current : null;
@@ -215,37 +237,52 @@ export function createProjects(props: ToolbarContext) {
     const folder = folderOf(typed);
     let found: Scan;
     try {
-      found = await scan(base, folder);
+      found = await scan(base, folder, true);
     } catch {
       return "That folder could not be opened";
     }
     if (!found.app) return "No iOS, Android or Flutter app in that folder";
-    // Read again before writing, as another window may have changed the list.
-    const list = parseFolders(read(foldersKey(base)));
-    let listed = false;
-    for (const entry of list) {
-      const path = normalizePath(await resolveFolder(base, entry));
-      listed ||= path === found.path;
+    let listed: string | undefined;
+    for (const entry of added()) {
+      const path = await pathOf(base, entry);
+      if (path === found.path) listed = entry;
     }
-    const next = listed ? list : [...list, folder];
-    write(foldersKey(base), JSON.stringify(next));
-    if (root() !== base) return;
-    setAdded(next);
-    setAdding(false);
+    trust(base, appKey(listed ?? folder));
+    if (listed) setFocused((count) => count + 1);
+    else {
+      try {
+        await updateConfig(base, props.workspace ?? null, {
+          kind: "addApp",
+          folder,
+        });
+      } catch (error) {
+        return `Could not save .terax.yaml: ${error instanceof Error ? error.message : String(error)}`;
+      }
+    }
+    if (root() === base) setAdding(false);
   };
 
   const remove = (item: ProjectItem) => {
     const base = root();
     if (!base || item.folder === undefined) return;
-    const next = parseFolders(read(foldersKey(base))).filter(
-      (entry) => entry !== item.folder,
-    );
-    write(foldersKey(base), JSON.stringify(next));
     if (logTarget() === runTarget(item.id)) setLogTarget(undefined);
-    setAdded(next);
+    void updateConfig(base, props.workspace ?? null, {
+      kind: "removeApp",
+      folder: item.folder,
+    }).catch(reportConfigError);
   };
 
-  return { root, items, inspect, add, remove, adding, setAdding };
+  /** Trusts a folder outside the project that its file lists. */
+  const allow = (item: ProjectItem) => {
+    const base = root();
+    if (!base || item.folder === undefined) return;
+    trust(base, appKey(item.folder));
+    setFocused((count) => count + 1);
+  };
+
+  const error = () => current()?.error;
+
+  return { root, items, inspect, add, remove, allow, error, adding, setAdding };
 }
 
 export type Projects = ReturnType<typeof createProjects>;

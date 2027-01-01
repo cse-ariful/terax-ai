@@ -12,29 +12,10 @@ import { CIRCLE_BUTTON } from "@/ui/circle-button";
 import { GROUP_CARD, GROUP_HEADER } from "@/ui/group-card";
 import { Icon } from "@/ui/Icon";
 import {
-  ArrowDown01Icon,
-  ArrowRight01Icon,
   ComputerTerminal01Icon,
   PlusSignIcon,
 } from "@hugeicons/core-free-icons";
-import {
-  createEffect,
-  createSignal,
-  createUniqueId,
-  For,
-  Show,
-} from "solid-js";
-
-const NEW = "new";
-const COLLAPSED_KEY = "terax.toolbar.commandsCollapsed";
-
-function readCollapsed() {
-  try {
-    return localStorage.getItem(COLLAPSED_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
+import { createEffect, createSignal, For, Show } from "solid-js";
 
 const folderName = (path: string) =>
   path.split(/[\\/]/).filter(Boolean).pop() ?? path;
@@ -42,22 +23,16 @@ const folderName = (path: string) =>
 /** The project's commands, and any still running from another project. */
 export function CommandsSection(props: {
   root?: string;
+  /** False where the project's file cannot be written. */
+  canAdd: boolean;
   saved: readonly ProjectCommand[];
   folders: (parent: string) => Promise<readonly string[]>;
-  onSave: (command: ProjectCommand) => void;
-  onDelete: (id: string) => void;
+  onSave: (next: ProjectCommand, previous?: ProjectCommand) => void;
+  onRun: (command: ProjectCommand) => void;
+  onDelete: (command: ProjectCommand) => void;
 }) {
-  const [editing, setEditing] = createSignal<string>();
-  const [collapsed, setCollapsed] = createSignal(readCollapsed());
-  const listId = createUniqueId();
-  const collapse = (next: boolean) => {
-    setCollapsed(next);
-    try {
-      localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0");
-    } catch {
-      /* storage may be unavailable */
-    }
-  };
+  // The command being edited, as it was when its editor opened.
+  const [editing, setEditing] = createSignal<{ command?: ProjectCommand }>();
   // An open editor would save into the project moved to.
   createEffect(
     () => props.root,
@@ -71,92 +46,52 @@ export function CommandsSection(props: {
         isActive(status) &&
         !props.saved.some((command) => command.id === status.command.id),
     );
-  /** Whether any row is on screen. */
-  const listed = () =>
-    !collapsed() && (props.saved.length > 0 || elsewhere().length > 0);
-  /** Says what is running too, which a collapsed list would hide. */
-  const summary = () => {
-    const total = props.saved.length;
-    const running =
-      elsewhere().length +
-      props.saved.filter((command) => isActive(statuses().get(command.id)))
-        .length;
-    if (!total && !running) return "Run servers and scripts from this project";
-    const text = total === 1 ? "1 command" : `${total} commands`;
-    return running ? `${text} · ${running} running` : text;
-  };
-  const save = (command: ProjectCommand) => {
-    props.onSave(command);
-    setEditing(undefined);
-    // A new command is shown, not saved out of sight.
-    collapse(false);
-  };
+  const listed = () => props.saved.length > 0 || elsewhere().length > 0;
 
   return (
-    <section aria-label="Commands" class={GROUP_CARD}>
+    <section aria-label="Custom commands" class={GROUP_CARD}>
       <div
         class={[
           GROUP_HEADER,
-          "py-1 pl-1",
+          "py-2 pl-3",
           listed()
             ? "rounded-t-[11px] border-b border-border"
             : "rounded-[11px]",
         ]}
       >
-        <h2 class="min-w-0 flex-1">
-          <button
-            type="button"
-            aria-expanded={collapsed() ? "false" : "true"}
-            aria-controls={listed() ? listId : undefined}
-            class="flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1 text-left outline-none hover:bg-foreground/5 focus-visible:bg-foreground/10"
-            onClick={() => collapse(!collapsed())}
-          >
-            <Icon
-              icon={ComputerTerminal01Icon}
-              size={16}
-              strokeWidth={1.75}
-              class="size-4 shrink-0 text-muted-foreground"
-            />
-            <span class="flex min-w-0 flex-1 flex-col">
-              <span class="truncate text-xs font-semibold">Commands</span>
-              <span class="truncate text-[11px] font-normal text-muted-foreground">
-                {summary()}
-              </span>
-            </span>
-            <Icon
-              icon={collapsed() ? ArrowRight01Icon : ArrowDown01Icon}
-              size={12}
-              strokeWidth={2}
-              class="size-3 shrink-0 text-muted-foreground"
-            />
-          </button>
+        <Icon
+          icon={ComputerTerminal01Icon}
+          size={16}
+          strokeWidth={1.75}
+          class="size-4 shrink-0 text-muted-foreground"
+        />
+        <h2 class="min-w-0 flex-1 truncate text-xs font-semibold">
+          Custom commands
         </h2>
-        <Show when={props.root}>
+        <Show when={props.canAdd}>
           <button
             type="button"
             class={CIRCLE_BUTTON}
             title="Add command"
             aria-label="Add command"
-            onClick={() => setEditing(NEW)}
+            onClick={() => setEditing({})}
           >
             <Icon icon={PlusSignIcon} size={14} strokeWidth={2} />
           </button>
         </Show>
       </div>
       <Show when={listed()}>
-        <ul id={listId} class="flex flex-col gap-1 p-1.5">
+        <ul class="flex flex-col gap-1 p-1.5">
           <For each={props.saved}>
             {(command) => (
               <CommandRow
                 command={command}
                 status={statuses().get(command.id)}
-                onRun={() => {
-                  if (props.root) void startCommand(command, props.root);
-                }}
+                onRun={() => props.onRun(command)}
                 onStop={() => void stopCommand(command.id)}
                 onOpenLog={() => setLogTarget(command.id)}
-                onEdit={() => setEditing(command.id)}
-                onDelete={() => props.onDelete(command.id)}
+                onEdit={() => setEditing({ command })}
+                onDelete={() => props.onDelete(command)}
               />
             )}
           </For>
@@ -175,11 +110,14 @@ export function CommandsSection(props: {
         </ul>
       </Show>
       <Show when={editing()} keyed>
-        {(id) => (
+        {(state) => (
           <CommandEditor
-            command={props.saved.find((command) => command.id === id)}
+            command={state.command}
             folders={props.folders}
-            onSave={save}
+            onSave={(next) => {
+              props.onSave(next, state.command);
+              setEditing(undefined);
+            }}
             onCancel={() => setEditing(undefined)}
           />
         )}

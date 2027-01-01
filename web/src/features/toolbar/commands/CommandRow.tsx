@@ -79,7 +79,7 @@ export function CommandRow(props: {
   const dot = () => props.status && DOT[props.status.phase];
 
   return (
-    <li class="flex items-center gap-1 rounded-lg pr-1 hover:bg-foreground/5">
+    <li class="flex items-center gap-2 rounded-lg pr-1 hover:bg-foreground/5">
       <button
         type="button"
         class="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-xs outline-none focus-visible:bg-foreground/10"
