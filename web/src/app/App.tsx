@@ -1025,7 +1025,7 @@ export function App(props: {
         <Show when={rightPanel.open()}>
           <Loading>
             <RightPanel onClose={rightPanel.close} actions={<ActionsOutlet />}>
-              <PanelOutlet />
+              <PanelOutlet wsl={environment()?.kind === "wsl"} />
             </RightPanel>
           </Loading>
         </Show>

@@ -3,6 +3,7 @@ import {
   setCommandsOutlet,
   setRunOutlet,
 } from "@/features/toolbar/outlets";
+import { PanelGuide } from "@/features/toolbar/PanelGuide";
 import { onSettled } from "solid-js";
 
 /** Buttons in the right panel's title bar. */
@@ -16,7 +17,7 @@ export function ActionsOutlet() {
 }
 
 /** The right panel's sections, in the order shown. */
-export function PanelOutlet() {
+export function PanelOutlet(props: { wsl: boolean }) {
   let run!: HTMLDivElement;
   let commands!: HTMLDivElement;
   onSettled(() => {
@@ -29,13 +30,11 @@ export function PanelOutlet() {
   });
   return (
     <>
-      <div class="peer flex min-h-0 flex-col gap-2.5 overflow-y-auto has-[section]:flex-1 has-[section]:p-2">
+      <div class="peer flex min-h-0 flex-col gap-2.5 overflow-y-auto has-[[data-filled]]:flex-1 has-[section]:p-2">
         <div ref={run} class="contents" />
         <div ref={commands} class="contents" />
       </div>
-      <p class="flex min-h-0 flex-1 items-center justify-center px-4 text-center text-xs text-muted-foreground peer-has-[section]:hidden">
-        Nothing here yet.
-      </p>
+      <PanelGuide wsl={props.wsl} />
     </>
   );
 }

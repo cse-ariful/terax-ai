@@ -83,7 +83,11 @@ export function RunControls(props: ToolbarContext) {
           <Portal mount={outlet}>
             <Show when={projects.error()}>
               {(error) => (
-                <section aria-label=".terax.yaml" class={[GROUP_CARD, "p-3"]}>
+                <section
+                  aria-label=".terax.yaml"
+                  data-filled=""
+                  class={[GROUP_CARD, "p-3"]}
+                >
                   <h2 class="text-xs font-semibold text-destructive">
                     .terax.yaml could not be read
                   </h2>

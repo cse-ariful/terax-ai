@@ -57,7 +57,11 @@ export function CommandsSection(props: {
   const listed = () => props.saved.length > 0 || elsewhere().length > 0;
 
   return (
-    <section aria-label="Custom commands" class={GROUP_CARD}>
+    <section
+      aria-label="Custom commands"
+      data-filled={listed() ? "" : undefined}
+      class={GROUP_CARD}
+    >
       <div
         class={[
           GROUP_HEADER,

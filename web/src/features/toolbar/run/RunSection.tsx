@@ -69,7 +69,11 @@ export function RunSection(props: {
   };
 
   return (
-    <section aria-label={`Run ${item().name}`} class={GROUP_CARD}>
+    <section
+      aria-label={`Run ${item().name}`}
+      data-filled=""
+      class={GROUP_CARD}
+    >
       <div
         class={`${GROUP_HEADER} rounded-t-[11px] border-b border-border py-2 pl-3`}
       >

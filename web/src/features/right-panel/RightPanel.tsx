@@ -55,7 +55,7 @@ export function RightPanel(props: {
     <aside
       ref={panel}
       style={{ width: `${width()}px` }}
-      aria-label="Right panel"
+      aria-label="Quick Run Actions"
       class="relative h-full min-h-0 max-w-[50%] shrink-0 pr-2"
     >
       {/* biome-ignore lint/a11y/useSemanticElements: an hr cannot be a focusable resize handle. */}
@@ -100,7 +100,9 @@ export function RightPanel(props: {
       />
       <div class="terax-pane flex h-full min-h-0 flex-col">
         <header class="flex h-8 shrink-0 items-center justify-between gap-1 border-b border-border pr-1 pl-3 text-xs">
-          <span class="min-w-0 flex-1 truncate font-medium">Project</span>
+          <span class="min-w-0 flex-1 truncate font-medium">
+            Quick Run Actions
+          </span>
           {props.actions}
           <button
             type="button"
