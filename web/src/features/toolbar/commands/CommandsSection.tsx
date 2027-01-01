@@ -9,6 +9,7 @@ import {
 } from "@/features/toolbar/commands/session";
 import { setLogTarget } from "@/features/toolbar/run/logTarget";
 import { CIRCLE_BUTTON } from "@/ui/circle-button";
+import { GROUP_CARD, GROUP_HEADER } from "@/ui/group-card";
 import { Icon } from "@/ui/Icon";
 import {
   ArrowDown01Icon,
@@ -70,6 +71,9 @@ export function CommandsSection(props: {
         isActive(status) &&
         !props.saved.some((command) => command.id === status.command.id),
     );
+  /** Whether any row is on screen. */
+  const listed = () =>
+    !collapsed() && (props.saved.length > 0 || elsewhere().length > 0);
   /** Says what is running too, which a collapsed list would hide. */
   const summary = () => {
     const total = props.saved.length;
@@ -89,13 +93,21 @@ export function CommandsSection(props: {
   };
 
   return (
-    <section aria-label="Commands" class="flex flex-col gap-2 px-2 py-4">
-      <div class="flex items-center gap-2 pr-2">
+    <section aria-label="Commands" class={GROUP_CARD}>
+      <div
+        class={[
+          GROUP_HEADER,
+          "py-1 pl-1",
+          listed()
+            ? "rounded-t-[11px] border-b border-border"
+            : "rounded-[11px]",
+        ]}
+      >
         <h2 class="min-w-0 flex-1">
           <button
             type="button"
             aria-expanded={collapsed() ? "false" : "true"}
-            aria-controls={collapsed() ? undefined : listId}
+            aria-controls={listed() ? listId : undefined}
             class="flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1 text-left outline-none hover:bg-foreground/5 focus-visible:bg-foreground/10"
             onClick={() => collapse(!collapsed())}
           >
@@ -131,8 +143,8 @@ export function CommandsSection(props: {
           </button>
         </Show>
       </div>
-      <Show when={!collapsed()}>
-        <ul id={listId} class="flex flex-col gap-1">
+      <Show when={listed()}>
+        <ul id={listId} class="flex flex-col gap-1 p-1.5">
           <For each={props.saved}>
             {(command) => (
               <CommandRow

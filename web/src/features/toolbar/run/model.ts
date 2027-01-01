@@ -1,4 +1,10 @@
-import type { RunDevice, RunPlatform } from "@/core/commands";
+import type { RunDevice, RunKind, RunPlatform } from "@/core/commands";
+
+export const KIND_LABEL: Record<RunKind, string> = {
+  ios: "iOS",
+  android: "Android",
+  flutter: "Flutter",
+};
 
 /** In the order their tabs are shown. */
 export const PLATFORM_LABEL: Record<RunPlatform, string> = {

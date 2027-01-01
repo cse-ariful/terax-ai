@@ -1,6 +1,7 @@
 import type { WorkspaceEnv } from "@/core/commands";
 import { FolderInput } from "@/features/toolbar/commands/FolderInput";
 import { listFolders } from "@/features/toolbar/commands/folder";
+import { KIND_LABEL } from "@/features/toolbar/run/model";
 import type { Projects } from "@/features/toolbar/run/projects";
 import type { Detection } from "@/features/toolbar/run/runners";
 import { Button } from "@/ui/button";
@@ -9,7 +10,6 @@ import { Icon } from "@/ui/Icon";
 import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons";
 import { createEffect, createSignal, Show } from "solid-js";
 
-const KIND = { ios: "iOS", android: "Android", flutter: "Flutter" };
 /** Typing this long a pause looks into the folder. */
 const DETECT_DELAY = 150;
 
@@ -57,7 +57,7 @@ export function AddProject(props: {
     if (!result()) return "Looking for a project…";
     const app = found();
     return app
-      ? `${KIND[app.runner.id]} project: ${app.project.name}`
+      ? `${KIND_LABEL[app.runner.id]} project: ${app.project.name}`
       : "No iOS, Android or Flutter project in this folder";
   };
 

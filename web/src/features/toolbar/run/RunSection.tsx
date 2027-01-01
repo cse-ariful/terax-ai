@@ -1,10 +1,12 @@
 import type { RunController } from "@/features/toolbar/run/controller";
 import { FailureBanner } from "@/features/toolbar/run/FailureBanner";
+import { KIND_LABEL } from "@/features/toolbar/run/model";
 import { DeviceMenu, TargetMenu } from "@/features/toolbar/run/RunMenus";
 import { RunStatusLine } from "@/features/toolbar/run/RunStatusLine";
 import { Button } from "@/ui/button";
 import { CIRCLE_BUTTON } from "@/ui/circle-button";
 import { AlertDialog } from "@/ui/dialog";
+import { GROUP_CARD, GROUP_HEADER } from "@/ui/group-card";
 import { Icon } from "@/ui/Icon";
 import {
   Cancel01Icon,
@@ -52,6 +54,7 @@ export function RunSection(props: {
   const [removing, setRemoving] = createSignal(false);
   const path = () => project()?.path ?? item().id;
   const runnable = () => !!project() || inProgress();
+  const kind = () => item().app?.runner.id;
 
   const phase = () => status()?.phase;
   const canRunAgain = () => phase() === "running" && !reloadable();
@@ -70,15 +73,21 @@ export function RunSection(props: {
   };
 
   return (
-    <section
-      aria-label={`Run ${item().name}`}
-      class="flex flex-col gap-2.5 border-b border-border px-2 py-4"
-    >
-      <div class="flex items-center gap-2 border-b border-border px-2 pb-2">
+    <section aria-label={`Run ${item().name}`} class={GROUP_CARD}>
+      <div
+        class={`${GROUP_HEADER} rounded-t-[11px] border-b border-border py-2 pl-3`}
+      >
         <div class="min-w-0 flex-1" title={path()}>
           <h2 class="truncate text-sm font-semibold">{item().name}</h2>
-          <p class="truncate text-[11px] text-muted-foreground">
-            {item().folder ?? shortPath(path())}
+          <p class="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+            <Show when={kind()}>
+              {(id) => (
+                <span class="shrink-0 rounded bg-foreground/[0.08] px-1 text-[10px] font-medium">
+                  {KIND_LABEL[id()]}
+                </span>
+              )}
+            </Show>
+            <span class="truncate">{item().folder ?? shortPath(path())}</span>
           </p>
         </div>
         <Show when={runnable()}>
@@ -96,157 +105,167 @@ export function RunSection(props: {
           </button>
         </Show>
       </div>
-      <Show when={removing()}>
-        <AlertDialog
-          title={`Remove ${item().name}?`}
-          description={
-            inProgress()
-              ? "It stays listed until its run ends. Nothing on disk is deleted."
-              : "Nothing on disk is deleted. You can add the folder again with +."
-          }
-          onDismiss={() => setRemoving(false)}
-        >
-          <div class="flex justify-end gap-2">
-            <Button
-              data-dialog-initial-focus
-              variant="ghost"
-              onClick={() => setRemoving(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                setRemoving(false);
-                props.onRemove();
-              }}
-            >
-              Remove
-            </Button>
-          </div>
-        </AlertDialog>
-      </Show>
-      <Show when={!runnable()}>
-        <p class="px-2 text-[11px] text-muted-foreground">
-          No iOS, Android or Flutter app found in this folder.
-        </p>
-      </Show>
-      <Show when={runnable()}>
-        <DeviceMenu controller={props.controller} />
-        <div class="flex items-center gap-1">
-          <Show
-            when={inProgress()}
-            fallback={
+      <div class="flex flex-col gap-2 p-1.5">
+        <Show when={removing()}>
+          <AlertDialog
+            title={`Remove ${item().name}?`}
+            description={
+              inProgress()
+                ? "It stays listed until its run ends. Nothing on disk is deleted."
+                : "Nothing on disk is deleted. You can add the folder again with +."
+            }
+            onDismiss={() => setRemoving(false)}
+          >
+            <div class="flex justify-end gap-2">
               <Button
+                data-dialog-initial-focus
+                variant="ghost"
+                onClick={() => setRemoving(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => {
+                  setRemoving(false);
+                  props.onRemove();
+                }}
+              >
+                Remove
+              </Button>
+            </div>
+          </AlertDialog>
+        </Show>
+        <Show when={!runnable()}>
+          <p class="px-2 text-[11px] text-muted-foreground">
+            No iOS, Android or Flutter app found in this folder.
+          </p>
+        </Show>
+        <Show when={runnable()}>
+          <DeviceMenu controller={props.controller} />
+          <div class="flex items-center gap-1">
+            <Show
+              when={inProgress()}
+              fallback={
+                <Button
+                  size="sm"
+                  class="min-w-0 flex-1 gap-1.5 text-xs"
+                  disabled={!canStart()}
+                  onClick={start}
+                >
+                  <Icon
+                    icon={PlayIcon}
+                    size={14}
+                    strokeWidth={1.75}
+                    fill="currentColor"
+                    class="size-3.5"
+                  />
+                  <span class="truncate">
+                    {selected() ? `Run on ${selected()?.name}` : "Run"}
+                  </span>
+                </Button>
+              }
+            >
+              <Button
+                variant="destructive"
                 size="sm"
                 class="min-w-0 flex-1 gap-1.5 text-xs"
-                disabled={!canStart()}
-                onClick={start}
+                disabled={phase() === "stopping"}
+                onClick={toggleRun}
               >
                 <Icon
-                  icon={PlayIcon}
+                  icon={StopIcon}
                   size={14}
                   strokeWidth={1.75}
                   fill="currentColor"
-                  class="size-3.5"
+                  class={busy() ? "size-3.5 terax-blink" : "size-3.5"}
                 />
-                <span class="truncate">
-                  {selected() ? `Run on ${selected()?.name}` : "Run"}
-                </span>
+                Stop
               </Button>
-            }
-          >
-            <Button
-              variant="destructive"
-              size="sm"
-              class="min-w-0 flex-1 gap-1.5 text-xs"
-              disabled={phase() === "stopping"}
-              onClick={toggleRun}
-            >
-              <Icon
-                icon={StopIcon}
-                size={14}
-                strokeWidth={1.75}
-                fill="currentColor"
-                class={busy() ? "size-3.5 terax-blink" : "size-3.5"}
-              />
-              Stop
-            </Button>
-            <Show when={reloadable()}>
-              <Button
-                variant="secondary"
-                size="sm"
-                class="min-w-0 flex-1 gap-1 px-1.5 text-xs"
-                title="Hot reload"
-                onClick={() => reload(false)}
-              >
-                <Icon icon={FlashIcon} size={14} strokeWidth={1.75} />
-                Reload
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                class="min-w-0 flex-1 gap-1 px-1.5 text-xs"
-                title="Hot restart"
-                onClick={() => reload(true)}
-              >
-                <Icon icon={RotateClockwiseIcon} size={14} strokeWidth={1.75} />
-                Restart
-              </Button>
+              <Show when={reloadable()}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  class="min-w-0 flex-1 gap-1 px-1.5 text-xs"
+                  title="Hot reload"
+                  onClick={() => reload(false)}
+                >
+                  <Icon icon={FlashIcon} size={14} strokeWidth={1.75} />
+                  Reload
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  class="min-w-0 flex-1 gap-1 px-1.5 text-xs"
+                  title="Hot restart"
+                  onClick={() => reload(true)}
+                >
+                  <Icon
+                    icon={RotateClockwiseIcon}
+                    size={14}
+                    strokeWidth={1.75}
+                  />
+                  Restart
+                </Button>
+              </Show>
+              <Show when={canRunAgain()}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  class="min-w-0 flex-1 gap-1.5 text-xs"
+                  title="Stop, rebuild and relaunch"
+                  disabled={!canStart()}
+                  onClick={start}
+                >
+                  <Icon icon={PlayIcon} size={14} strokeWidth={1.75} />
+                  Run Again
+                </Button>
+              </Show>
             </Show>
-            <Show when={canRunAgain()}>
-              <Button
-                variant="secondary"
-                size="sm"
-                class="min-w-0 flex-1 gap-1.5 text-xs"
-                title="Stop, rebuild and relaunch"
-                disabled={!canStart()}
-                onClick={start}
-              >
-                <Icon icon={PlayIcon} size={14} strokeWidth={1.75} />
-                Run Again
-              </Button>
-            </Show>
+          </div>
+          <Show when={blocker()}>
+            {(text) => (
+              <p class="px-2 text-[11px] [overflow-wrap:anywhere] text-muted-foreground">
+                {text()}
+              </p>
+            )}
           </Show>
-        </div>
-        <Show when={blocker()}>
-          {(text) => (
-            <p class="px-2 text-[11px] [overflow-wrap:anywhere] text-muted-foreground">
-              {text()}
-            </p>
-          )}
+          <Show when={status()}>
+            {(current) => (
+              <RunStatusLine
+                status={current()}
+                summary={summary()}
+                onOpenLog={openLog}
+              />
+            )}
+          </Show>
+          <Show when={failure()}>
+            {(failed) => (
+              <FailureBanner
+                text={failed().text}
+                onOpenLog={openLog}
+                onDismiss={() => setDismissed(failed().at)}
+              />
+            )}
+          </Show>
         </Show>
         <Show when={status()}>
-          {(current) => (
-            <RunStatusLine
-              status={current()}
-              summary={summary()}
-              onOpenLog={openLog}
+          <Button
+            variant="ghost"
+            size="sm"
+            class="justify-start gap-2 text-xs aria-pressed:bg-muted"
+            aria-pressed={logOpen() ? "true" : "false"}
+            onClick={toggleLog}
+          >
+            <Icon
+              icon={LeftToRightListBulletIcon}
+              size={14}
+              strokeWidth={1.75}
             />
-          )}
+            Logs
+          </Button>
         </Show>
-        <Show when={failure()}>
-          {(failed) => (
-            <FailureBanner
-              text={failed().text}
-              onOpenLog={openLog}
-              onDismiss={() => setDismissed(failed().at)}
-            />
-          )}
-        </Show>
-      </Show>
-      <Show when={status()}>
-        <Button
-          variant="ghost"
-          size="sm"
-          class="justify-start gap-2 text-xs aria-pressed:bg-muted"
-          aria-pressed={logOpen() ? "true" : "false"}
-          onClick={toggleLog}
-        >
-          <Icon icon={LeftToRightListBulletIcon} size={14} strokeWidth={1.75} />
-          Logs
-        </Button>
-      </Show>
+      </div>
     </section>
   );
 }

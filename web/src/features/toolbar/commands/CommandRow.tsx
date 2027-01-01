@@ -1,4 +1,5 @@
 import { writeClipboardText } from "@/core/textClipboard";
+import { cn } from "@/core/utils";
 import {
   displayName,
   type ProjectCommand,
@@ -8,7 +9,6 @@ import {
   isActive,
 } from "@/features/toolbar/commands/session";
 import { createElapsed } from "@/features/toolbar/run/elapsed";
-import { Button } from "@/ui/button";
 import { CIRCLE_BUTTON } from "@/ui/circle-button";
 import { Icon } from "@/ui/Icon";
 import { MenuItem, MenuSeparator } from "@/ui/menu-items";
@@ -110,9 +110,14 @@ export function CommandRow(props: {
           <Subtitle command={props.command.command} status={props.status} />
         </span>
       </button>
-      <Button
-        variant={active() ? "destructive" : "secondary"}
-        size="icon-xs"
+      <button
+        type="button"
+        class={cn(
+          CIRCLE_BUTTON,
+          "disabled:opacity-50",
+          active() &&
+            "bg-destructive/15 text-destructive ring-destructive/20 hover:bg-destructive/25 hover:text-destructive",
+        )}
         title={active() ? `Stop ${name()}` : `Run ${props.command.command}`}
         aria-label={`${active() ? "Stop" : "Run"} ${name()}`}
         disabled={props.status?.phase === "stopping"}
@@ -120,11 +125,11 @@ export function CommandRow(props: {
       >
         <Icon
           icon={active() ? StopIcon : PlayIcon}
-          size={12}
-          strokeWidth={1.75}
+          size={14}
+          strokeWidth={2}
           fill="currentColor"
         />
-      </Button>
+      </button>
       <Show when={props.onEdit}>
         <DropdownMenu
           label={`${name()} options`}

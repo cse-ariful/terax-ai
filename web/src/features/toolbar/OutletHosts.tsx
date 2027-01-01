@@ -29,9 +29,9 @@ export function PanelOutlet() {
   });
   return (
     <>
-      <div class="peer min-h-0 overflow-y-auto has-[section]:flex-1">
-        <div ref={run} />
-        <div ref={commands} />
+      <div class="peer flex min-h-0 flex-col gap-2.5 overflow-y-auto has-[section]:flex-1 has-[section]:p-2">
+        <div ref={run} class="contents" />
+        <div ref={commands} class="contents" />
       </div>
       <p class="flex min-h-0 flex-1 items-center justify-center px-4 text-center text-xs text-muted-foreground peer-has-[section]:hidden">
         Nothing here yet.
