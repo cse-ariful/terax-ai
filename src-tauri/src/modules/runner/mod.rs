@@ -116,6 +116,12 @@ fn authorize(
     Ok(())
 }
 
+/// One run per app in each window, so several apps can run side by side.
+fn owner(window: &str, id: &str) -> String {
+    // The prefix keeps it apart from commands, which end with their window.
+    format!("run\n{window}\n{id}")
+}
+
 /// Ends every build and console still attached, when the app quits.
 pub fn stop_all() {
     stream::kill_all();
@@ -158,12 +164,13 @@ pub async fn runner_run(
     app: tauri::AppHandle,
     window: tauri::Window,
     kind: RunKind,
+    id: String,
     request: RunRequest,
     on_event: Channel<RunEvent>,
 ) -> Result<(), String> {
     let runner = runner(kind);
     runner.supported()?;
-    let session = stream::begin(window.label());
+    let session = stream::begin(&owner(window.label(), &id));
     tauri::async_runtime::spawn_blocking(move || {
         authorize(runner, &app.state::<WorkspaceRegistry>(), &request.project)?;
         let result = runner.run(&session, &request, &|event| {
@@ -185,13 +192,13 @@ pub async fn runner_run(
 
 #[tauri::command]
 #[specta::specta]
-pub fn runner_stop(window: tauri::Window) {
-    stream::stop(window.label());
+pub fn runner_stop(window: tauri::Window, id: String) {
+    stream::stop(&owner(window.label(), &id));
 }
 
 /// Hot reloads the running app, or restarts it with `restart`.
 #[tauri::command]
 #[specta::specta]
-pub fn runner_reload(window: tauri::Window, restart: bool) -> Result<(), String> {
-    stream::reload(window.label(), restart)
+pub fn runner_reload(window: tauri::Window, id: String, restart: bool) -> Result<(), String> {
+    stream::reload(&owner(window.label(), &id), restart)
 }

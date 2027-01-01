@@ -1,17 +1,17 @@
 import {
+  setActionsOutlet,
   setCommandsOutlet,
-  setHeaderOutlet,
   setRunOutlet,
 } from "@/features/toolbar/outlets";
 import { onSettled } from "solid-js";
 
-export function HeaderOutlet() {
+/** Buttons in the right panel's title bar. */
+export function ActionsOutlet() {
   let element!: HTMLDivElement;
   onSettled(() => {
-    setHeaderOutlet(element);
-    return () => setHeaderOutlet(undefined);
+    setActionsOutlet(element);
+    return () => setActionsOutlet(undefined);
   });
-  // Takes no room of its own while there is nothing to run.
   return <div ref={element} class="contents" />;
 }
 

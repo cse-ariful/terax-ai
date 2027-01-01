@@ -1,9 +1,14 @@
-import { commands, type RunDevice, type RunPlatform } from "@/core/commands";
-import type { ToolbarContext } from "@/features/toolbar/registry";
+import {
+  commands,
+  type RunDevice,
+  type RunKind,
+  type RunPlatform,
+} from "@/core/commands";
 import { createListing } from "@/features/toolbar/run/listing";
+import { EMPTY_SUMMARY } from "@/features/toolbar/run/logSummary";
 import {
   logTarget,
-  RUN_LOG,
+  runTarget,
   setLogTarget,
 } from "@/features/toolbar/run/logTarget";
 import {
@@ -12,77 +17,62 @@ import {
   PLATFORM_LABEL,
   pickDevice,
 } from "@/features/toolbar/run/model";
-import { projectFiles } from "@/features/toolbar/run/projectFiles";
-import { type Detection, detectProject } from "@/features/toolbar/run/runners";
+import type { ProjectItem } from "@/features/toolbar/run/projects";
 import {
-  type RunStatus,
-  run,
+  isActive,
+  reloadRun,
+  runs,
   startRun,
   stopRun,
 } from "@/features/toolbar/run/session";
-import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
 
 /** Where the choice of a device or target is remembered. */
 const storageKey = (runner: string, choice: string, project: string) =>
   `terax.toolbar.${runner}.${choice}:${project}`;
 
-/** Phases of a run in progress. Otherwise the button reads "Run". */
-const PHASE_LABEL: Partial<Record<RunStatus["phase"], string>> = {
-  building: "Building",
-  launching: "Launching",
-  running: "Running",
-  stopping: "Stopping",
-};
-
 export type RunController = ReturnType<typeof createRunController>;
 
-/** The state the header button and the panel section share. */
-export function createRunController(props: ToolbarContext) {
+/** One device list for each kind of project, shared by its apps. */
+export type DeviceLists = Record<
+  RunKind,
+  ReturnType<typeof createListing<RunDevice>>
+>;
+
+/** The state behind an app's section in the panel. */
+export function createRunController(
+  item: () => ProjectItem,
+  lists: DeviceLists,
+) {
   const [picked, setPicked] = createSignal<{ path?: string; id: string }>();
-  const [found, setFound] = createSignal<Detection | null>(null);
-  const logOpen = () => logTarget() === RUN_LOG;
-  const setLogOpen = (open: boolean) =>
-    setLogTarget(open ? RUN_LOG : undefined);
-  const [focused, setFocused] = createSignal(0);
+  const id = () => item().id;
+  const found = () => item().app;
   const project = () => found()?.project;
-  // A run stays on screen after its folder is left.
-  const runner = () => found()?.runner ?? run()?.runner;
+  const runner = () => found()?.runner;
   const target = () => runner()?.target ?? { one: "Target", many: "Targets" };
+  const status = () => runs().get(id())?.status;
+  const summary = () => runs().get(id())?.summary ?? EMPTY_SUMMARY;
   const busy = () => {
-    const phase = run()?.phase;
+    const phase = status()?.phase;
     return (
       phase === "building" || phase === "launching" || phase === "stopping"
     );
   };
-  const inProgress = () => busy() || run()?.phase === "running";
-  const runLabel = () => {
-    const phase = run()?.phase;
-    return (phase && PHASE_LABEL[phase]) || "Run";
-  };
+  const inProgress = () => isActive(status());
+  const logOpen = () => logTarget() === runTarget(id());
+  const setLogOpen = (open: boolean) =>
+    setLogTarget(open ? runTarget(id()) : undefined);
   const toggleLog = () => setLogOpen(!logOpen());
   /** The start time of the run whose failure was dismissed. */
   const [dismissed, setDismissed] = createSignal<number>();
   const reloadable = () =>
-    run()?.phase === "running" && !!run()?.runner.reloadable;
-  // A failure explains itself in the log, so show it.
-  createEffect(
-    () => run()?.phase,
-    (phase) => {
-      if (phase === "failed") setLogOpen(true);
-    },
-    { defer: true },
-  );
+    status()?.phase === "running" && !!status()?.runner.reloadable;
   const projectPath = createMemo(() => project()?.path);
-  /** The run to report: one in progress, or this project's last one. */
-  const status = () => {
-    const current = run();
-    return current && (inProgress() || current.project === projectPath())
-      ? current
-      : undefined;
-  };
 
-  const deviceList = createListing<RunDevice>();
-  const listedDevices = () => deviceList.at(runner()?.id);
+  const listedDevices = () => {
+    const kind = runner()?.id;
+    return kind && lists[kind].at(kind);
+  };
   const devices = () => {
     const items = listedDevices()?.items;
     return items && devicesFor(items, project()?.platforms);
@@ -162,11 +152,15 @@ export function createRunController(props: ToolbarContext) {
   const refreshDevices = () => {
     const kind = runner()?.id;
     if (!kind) return;
-    void deviceList.load(
+    void lists[kind].load(
       kind,
       () => commands.runnerDevices(kind),
-      () => runner()?.id,
+      () => kind,
     );
+  };
+  const devicesBusy = () => {
+    const kind = runner()?.id;
+    return !!kind && lists[kind].busy();
   };
   const refreshTargets = () => {
     const current = found();
@@ -191,51 +185,26 @@ export function createRunController(props: ToolbarContext) {
       void startRun(current.runner, current.project, device, selectedTarget());
   };
 
-  // A project can be generated while the folder stays the same.
-  onSettled(() => {
-    const rescan = () => setFocused((count) => count + 1);
-    window.addEventListener("focus", rescan);
-    return () => window.removeEventListener("focus", rescan);
-  });
-
-  createEffect(
-    () => ({
-      folder: props.folder,
-      workspace: props.workspace,
-      focused: focused(),
-    }),
-    ({ folder, workspace }) => {
-      let current = true;
-      const apply = (next: Detection | null) => {
-        if (current) setFound(next);
-      };
-      if (!folder || workspace?.kind === "wsl") apply(null);
-      else {
-        detectProject(folder, projectFiles(workspace)).then(apply, () =>
-          apply(null),
-        );
-      }
-      return () => {
-        current = false;
-      };
-    },
-  );
-
   const canStart = () => !!project() && !!selected();
+  const stop = () => void stopRun(id());
   /** The one button: stops a run in progress, else starts one. */
   const toggleRun = () => {
-    if (inProgress()) void stopRun();
+    if (inProgress()) stop();
     else start();
   };
+  const reload = (restart: boolean) => void reloadRun(id(), restart);
 
   return {
+    item,
+    id,
     project,
     status,
+    summary,
     target,
     busy,
     inProgress,
-    runLabel,
     reloadable,
+    reload,
     logOpen,
     setLogOpen,
     toggleLog,
@@ -251,7 +220,7 @@ export function createRunController(props: ToolbarContext) {
     listMessage,
     choose,
     refreshDevices,
-    devicesBusy: deviceList.busy,
+    devicesBusy,
     targets,
     selectedTarget,
     chooseTarget,

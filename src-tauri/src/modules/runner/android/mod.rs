@@ -5,6 +5,7 @@ mod parse;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -260,6 +261,13 @@ fn start_emulator(sdk: &Sdk, avd: &str) -> Result<Child, String> {
         .map_err(|e| format!("Could not start {avd}: {e}"))
 }
 
+/// Emulators being started, so that two runs wanting one do not both start it.
+static STARTING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn starting() -> MutexGuard<'static, Vec<String>> {
+    STARTING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// The serial of the named emulator, started first if it is not running.
 pub(super) fn emulator_serial(
     sdk: &Sdk,
@@ -280,11 +288,16 @@ pub(super) fn emulator_serial(
         .iter()
         .any(|device| device.is_emulator() && sdk.avd_of(&device.serial).as_deref() == Some(avd));
     // One that is still booting only needs waiting for.
-    let mut child = if running {
-        None
-    } else {
-        note(&format!("Starting emulator {avd}"));
-        Some(start_emulator(sdk, avd)?)
+    let mut child = {
+        let mut names = starting();
+        if running || names.iter().any(|name| name == avd) {
+            None
+        } else {
+            note(&format!("Starting emulator {avd}"));
+            let child = start_emulator(sdk, avd)?;
+            names.push(avd.to_owned());
+            Some(child)
+        }
     };
     let started = Instant::now();
     let result = loop {
@@ -303,6 +316,7 @@ pub(super) fn emulator_serial(
         thread::sleep(BOOT_POLL);
     };
     if let Some(mut child) = child {
+        starting().retain(|name| name != avd);
         // Reaped whenever it quits, so it does not linger as a zombie.
         thread::spawn(move || child.wait());
     }

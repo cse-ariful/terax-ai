@@ -4,6 +4,7 @@ import {
   createLogSummary,
   EMPTY_SUMMARY,
 } from "@/features/toolbar/run/logSummary";
+import { runTarget, setLogTarget } from "@/features/toolbar/run/logTarget";
 import type { DetectedProject, Runner } from "@/features/toolbar/run/runner";
 import { toast } from "@/ui/toast";
 import { Channel } from "@tauri-apps/api/core";
@@ -19,70 +20,97 @@ export type RunStatus = {
     | "finished"
     | "failed";
   runner: Runner;
-  project: string;
+  /** What was started, to list and restart it after its folder is left. */
+  app: DetectedProject;
   error?: string;
   startedAt: number;
   /** Set once the run is over. */
   endedAt?: number;
 };
 
-// Module state: the run outlives the controls that show it.
-export const runLog = createLogBuffer();
-const [run, setRun] = createSignal<RunStatus>();
-const [runSummary, setRunSummary] = createSignal(EMPTY_SUMMARY);
+export type Run = {
+  status: RunStatus;
+  summary: ReturnType<ReturnType<typeof createLogSummary>>;
+};
 
-export { run, runSummary };
+export const isActive = (status?: RunStatus) =>
+  status !== undefined && status.endedAt === undefined;
 
-let latest = 0;
-let preparing = false;
-/** The run that Stop was last pressed for. */
-let stopped = 0;
+// Module state, by app path: a run outlives the controls that show it.
+const current = new Map<string, Run>();
+const logs = new Map<string, ReturnType<typeof createLogBuffer>>();
+const starts = new Map<string, number>();
+/** Apps whose build has not launched yet. */
+const preparing = new Set<string>();
+/** The start that Stop was last pressed for. */
+const stopped = new Map<string, number | undefined>();
+const [runs, setRuns] = createSignal<ReadonlyMap<string, Run>>(new Map());
 
+export { runs };
+
+const publish = () => setRuns(new Map(current));
+
+export function runLog(id: string) {
+  let log = logs.get(id);
+  if (!log) {
+    log = createLogBuffer();
+    logs.set(id, log);
+  }
+  return log;
+}
+
+/** Builds and launches the app, beside any other that is running. */
 export async function startRun(
   runner: Runner,
-  project: DetectedProject,
+  app: DetectedProject,
   device: RunDevice,
   target?: string,
 ) {
-  if (preparing) return;
-  preparing = true;
-  const id = ++latest;
+  const id = app.path;
+  if (preparing.has(id)) return;
+  preparing.add(id);
+  const start = (starts.get(id) ?? 0) + 1;
+  starts.set(id, start);
+  // A newer run of the app owns the status and the log.
+  const latest = () => starts.get(id) === start;
   let settled = false;
   const startedAt = Date.now();
   const summarize = createLogSummary();
+  const log = runLog(id);
   const write = (text: string) => {
-    runLog.push(text);
-    setRunSummary(summarize(text));
+    log.push(text);
+    const entry = current.get(id);
+    if (!entry) return;
+    current.set(id, { status: entry.status, summary: summarize(text) });
+    publish();
   };
   const report = (phase: RunStatus["phase"], error?: string) => {
-    if (id !== latest) return;
-    preparing = phase === "building" || phase === "launching";
+    if (!latest()) return;
+    if (phase !== "building" && phase !== "launching") preparing.delete(id);
     const over =
       phase === "stopped" || phase === "finished" || phase === "failed";
     const endedAt = over ? Date.now() : undefined;
-    setRun({
-      phase,
-      runner,
-      project: project.path,
-      error,
-      startedAt,
-      endedAt,
+    current.set(id, {
+      status: { phase, runner, app, error, startedAt, endedAt },
+      summary: current.get(id)?.summary ?? EMPTY_SUMMARY,
     });
+    publish();
+    // A failure explains itself in the log, so show it.
+    if (phase === "failed") setLogTarget(runTarget(id));
   };
 
-  runLog.clear();
-  setRunSummary(EMPTY_SUMMARY);
+  log.clear();
+  current.delete(id);
   report("building");
   const events = new Channel<RunEvent>();
   events.onmessage = (event) => {
-    // A newer run owns the log, even while this one is still winding down.
-    if (id !== latest) return;
+    if (!latest()) return;
     if (event.kind === "output") write(event.text);
-    else if (!settled && stopped !== id) report(event.phase);
+    else if (!settled && stopped.get(id) !== start) report(event.phase);
   };
 
   const reportStopped = () => {
-    if (id !== latest) return;
+    if (!latest()) return;
     write("\nStopped\n");
     report("stopped");
   };
@@ -90,8 +118,9 @@ export async function startRun(
   try {
     await commands.runnerRun(
       runner.id,
+      id,
       {
-        project: { path: project.path, project: project.project },
+        project: { path: app.path, project: app.project },
         device: device.id,
         isVirtual: device.isVirtual,
         target: target ?? null,
@@ -99,37 +128,42 @@ export async function startRun(
       events,
     );
     settled = true;
-    if (stopped === id) reportStopped();
+    if (stopped.get(id) === start) reportStopped();
     else report("finished");
   } catch (error) {
     settled = true;
-    if (stopped === id) return reportStopped();
-    if (id !== latest) return;
+    if (stopped.get(id) === start) return reportStopped();
+    if (!latest()) return;
     write(`\nRun failed: ${String(error)}\n`);
     report("failed", String(error));
-    toast("Run failed", { description: String(error) });
+    toast(`${app.name} failed`, { description: String(error) });
   }
 }
 
 /** Ends the build and quits the app. The run reports "stopped" once it has. */
-export async function stopRun() {
-  const current = run();
-  if (!current) return;
-  stopped = latest;
-  setRun({ ...current, phase: "stopping" });
+export async function stopRun(id: string) {
+  const entry = current.get(id);
+  if (!entry || !isActive(entry.status)) return;
+  stopped.set(id, starts.get(id));
+  current.set(id, {
+    ...entry,
+    status: { ...entry.status, phase: "stopping" },
+  });
+  publish();
   try {
-    await commands.runnerStop();
+    await commands.runnerStop(id);
   } catch (error) {
-    stopped = 0;
-    setRun(current);
+    stopped.delete(id);
+    current.set(id, entry);
+    publish();
     toast("Could not stop", { description: String(error) });
   }
 }
 
 /** Hot reloads the running app, or restarts it. The log shows the outcome. */
-export async function reloadRun(restart: boolean) {
+export async function reloadRun(id: string, restart: boolean) {
   try {
-    await commands.runnerReload(restart);
+    await commands.runnerReload(id, restart);
   } catch (error) {
     toast(restart ? "Could not restart" : "Could not reload", {
       description: String(error),

@@ -71,7 +71,7 @@ import {
   loadTerminalDiagnostics,
   terminalDiagnosticsEnabled,
 } from "@/features/terminal";
-import { HeaderOutlet, PanelOutlet } from "@/features/toolbar/OutletHosts";
+import { ActionsOutlet, PanelOutlet } from "@/features/toolbar/OutletHosts";
 import { ToolbarSlot } from "@/features/toolbar/ToolbarSlot";
 import { UpdaterNotice } from "@/features/updater";
 import { Button } from "@/ui/button";
@@ -886,7 +886,6 @@ export function App(props: {
           registerSearchFocus={(fn) => {
             focusSearch = fn;
           }}
-          extensions={<HeaderOutlet />}
           spaceSwitcher={
             <SpaceSwitcher
               open={overview()}
@@ -1020,12 +1019,12 @@ export function App(props: {
               </div>
             </div>
           </Sidebar>
-          {/* Renders into the header and the right panel. */}
+          {/* Renders into the right panel. */}
           <ToolbarSlot folder={root()} workspace={environment()} />
         </div>
         <Show when={rightPanel.open()}>
           <Loading>
-            <RightPanel onClose={rightPanel.close}>
+            <RightPanel onClose={rightPanel.close} actions={<ActionsOutlet />}>
               <PanelOutlet />
             </RightPanel>
           </Loading>

@@ -14,9 +14,13 @@ import {
 export function FolderInput(props: {
   ref: (input: HTMLInputElement) => void;
   value: string;
+  placeholder?: string;
   /** Folder names inside `parent`, which is relative to the project's root. */
   list: (parent: string) => Promise<readonly string[]>;
   class?: string;
+  /** Lists the folders under the field for good, as a dialog does. */
+  inline?: boolean;
+  onChange?: (value: string) => void;
 }) {
   let input!: HTMLInputElement;
   let popup: HTMLDivElement | undefined;
@@ -37,10 +41,11 @@ export function FolderInput(props: {
       : [];
   // Whatever is typed gets an answer, if only that nothing matches it.
   const shown = () =>
-    open() && ready() && (matches().length > 0 || text() !== "");
+    props.inline ||
+    (open() && ready() && (matches().length > 0 || text() !== ""));
 
   createEffect(
-    () => (open() ? parent() : undefined),
+    () => (props.inline || open() ? parent() : undefined),
     (folder) => {
       if (folder === undefined) return;
       let current = true;
@@ -67,6 +72,7 @@ export function FolderInput(props: {
     // Set on the field too, which a save may read before the next update.
     input.value = `${parent()}${name}/`;
     setText(input.value);
+    props.onChange?.(input.value);
     setActive(-1);
     setOpen(true);
   };
@@ -83,7 +89,7 @@ export function FolderInput(props: {
       return;
     }
     if (!shown()) return;
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && !props.inline) {
       // Closes the popup only, not the editor around it.
       event.preventDefault();
       setOpen(false);
@@ -105,7 +111,7 @@ export function FolderInput(props: {
         }}
         // Bound to the text: each attribute change writes the value again.
         value={text()}
-        placeholder="Folder (project root)"
+        placeholder={props.placeholder ?? "Folder (project root)"}
         aria-label="Folder"
         role="combobox"
         aria-autocomplete="list"
@@ -127,6 +133,7 @@ export function FolderInput(props: {
           setText(value);
           setOpen(true);
           setActive(splitFolder(value).partial ? 0 : -1);
+          props.onChange?.(value);
         }}
         onKeyDown={onKeyDown}
       />
@@ -140,12 +147,16 @@ export function FolderInput(props: {
           role="listbox"
           aria-label="Folders"
           class={[
-            "absolute inset-x-0 top-full z-50 mt-1 max-h-48 overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10",
+            "overflow-y-auto rounded-lg p-1 ring-1 ring-foreground/10",
+            props.inline
+              ? // A set height, so the dialog holds still while browsing.
+                "mt-2 h-48"
+              : "absolute inset-x-0 top-full z-50 mt-1 max-h-48 bg-popover text-popover-foreground shadow-lg",
             // Nothing to pick, so clicks reach the buttons underneath.
-            !matches().length && "pointer-events-none",
+            !props.inline && !matches().length && "pointer-events-none",
           ]}
         >
-          <Show when={!matches().length}>
+          <Show when={ready() && !matches().length}>
             <p class="px-2 py-1 text-xs text-muted-foreground">
               No matching folders
             </p>

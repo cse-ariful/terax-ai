@@ -2,7 +2,7 @@ import {
   beginTerminalResizeInteraction,
   endTerminalResizeInteraction,
 } from "@/core/terminalResizeInteraction";
-import { Button } from "@/ui/button";
+import { CIRCLE_BUTTON } from "@/ui/circle-button";
 import { Icon } from "@/ui/Icon";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { createSignal, type Element, onSettled } from "solid-js";
@@ -24,7 +24,12 @@ function storedWidth() {
   }
 }
 
-export function RightPanel(props: { onClose: () => void; children: Element }) {
+export function RightPanel(props: {
+  onClose: () => void;
+  /** Buttons beside Close. */
+  actions?: Element;
+  children: Element;
+}) {
   let panel!: HTMLElement;
   const gesture = {};
   onSettled(() => () => endTerminalResizeInteraction(gesture));
@@ -94,17 +99,18 @@ export function RightPanel(props: { onClose: () => void; children: Element }) {
         }}
       />
       <div class="terax-pane flex h-full min-h-0 flex-col">
-        <header class="flex h-8 shrink-0 items-center justify-between border-b border-border pr-1 pl-3 text-xs">
-          <span class="truncate font-medium">Project</span>
-          <Button
-            variant="ghost"
-            size="icon-xs"
+        <header class="flex h-8 shrink-0 items-center justify-between gap-1 border-b border-border pr-1 pl-3 text-xs">
+          <span class="min-w-0 flex-1 truncate font-medium">Project</span>
+          {props.actions}
+          <button
+            type="button"
+            class={CIRCLE_BUTTON}
             title="Close"
             aria-label="Close right panel"
             onClick={() => props.onClose()}
           >
-            <Icon icon={Cancel01Icon} size={13} strokeWidth={1.75} />
-          </Button>
+            <Icon icon={Cancel01Icon} size={14} strokeWidth={2} />
+          </button>
         </header>
         {props.children}
       </div>

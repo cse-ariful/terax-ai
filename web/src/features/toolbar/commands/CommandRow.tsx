@@ -9,6 +9,7 @@ import {
 } from "@/features/toolbar/commands/session";
 import { createElapsed } from "@/features/toolbar/run/elapsed";
 import { Button } from "@/ui/button";
+import { CIRCLE_BUTTON } from "@/ui/circle-button";
 import { Icon } from "@/ui/Icon";
 import { MenuItem, MenuSeparator } from "@/ui/menu-items";
 import { DropdownMenu } from "@/ui/menu-popup";
@@ -130,9 +131,9 @@ export function CommandRow(props: {
           side="bottom"
           align="end"
           trigger={(trigger) => (
-            <Button
-              variant="ghost"
-              size="icon-xs"
+            <button
+              type="button"
+              class={CIRCLE_BUTTON}
               title="More"
               aria-label={`More for ${name()}`}
               aria-haspopup="menu"
@@ -142,8 +143,8 @@ export function CommandRow(props: {
               onKeyDown={trigger.onKeyDown}
               onClick={trigger.toggle}
             >
-              <Icon icon={MoreHorizontalIcon} size={14} strokeWidth={1.75} />
-            </Button>
+              <Icon icon={MoreHorizontalIcon} size={14} strokeWidth={2} />
+            </button>
           )}
         >
           {() => (

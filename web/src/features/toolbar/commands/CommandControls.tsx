@@ -1,6 +1,5 @@
-import { commands, type WorkspaceEnv } from "@/core/commands";
 import { CommandsSection } from "@/features/toolbar/commands/CommandsSection";
-import { resolveFolder } from "@/features/toolbar/commands/folder";
+import { listFolders } from "@/features/toolbar/commands/folder";
 import {
   displayName,
   type ProjectCommand,
@@ -13,10 +12,11 @@ import {
   statuses,
 } from "@/features/toolbar/commands/session";
 import { commandsOutlet } from "@/features/toolbar/outlets";
+import { commandsKey, projectRoot } from "@/features/toolbar/projectRoot";
 import type { ToolbarContext } from "@/features/toolbar/registry";
 import {
   logTarget,
-  RUN_LOG,
+  runOfTarget,
   setLogTarget,
 } from "@/features/toolbar/run/logTarget";
 import { Portal } from "@solidjs/web";
@@ -26,22 +26,12 @@ const LogPanel = lazy(() => import("@/features/toolbar/run/LogPanel"), {
   export: "LogPanel",
 });
 
-const storageKey = (root: string) => `terax.toolbar.commands:${root}`;
-
 function load(root: string): ProjectCommand[] {
   try {
-    return parseCommands(localStorage.getItem(storageKey(root)));
+    return parseCommands(localStorage.getItem(commandsKey(root)));
   } catch {
     return [];
   }
-}
-
-/** A monorepo keeps its servers beside the app, so the repository is the project. */
-async function projectRoot(folder: string, workspace: WorkspaceEnv | null) {
-  const repo = await commands
-    .gitResolveRepo(folder, workspace)
-    .catch(() => null);
-  return repo?.repoRoot ?? folder;
 }
 
 /** Keeps the project's saved commands and shows them in the right panel. */
@@ -82,7 +72,7 @@ export function CommandControls(props: ToolbarContext) {
     const next = change(load(path));
     setSaved(next);
     try {
-      localStorage.setItem(storageKey(path), JSON.stringify(next));
+      localStorage.setItem(commandsKey(path), JSON.stringify(next));
     } catch {
       /* storage may be unavailable */
     }
@@ -95,21 +85,12 @@ export function CommandControls(props: ToolbarContext) {
   const folders = async (parent: string) => {
     const path = root();
     if (!path) return [];
-    const entries = await commands.fsReadDir(
-      await resolveFolder(path, parent),
-      // Hidden ones are listed once their dot is typed.
-      true,
-      false,
-      props.workspace ?? null,
-    );
-    return entries
-      .filter((entry) => entry.kind === "dir")
-      .map((entry) => entry.name);
+    return listFolders(path, parent, props.workspace ?? null);
   };
 
   const shownLog = () => {
     const target = logTarget();
-    return target === RUN_LOG ? undefined : target;
+    return runOfTarget(target) === undefined ? target : undefined;
   };
   const title = (id: string) => {
     const command =

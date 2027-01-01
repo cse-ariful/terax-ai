@@ -230,13 +230,13 @@ export const commands = {
 	pickerOpen: (kind: PickKind, startDir: string | null, options?: InvokeOptions) => __TAURI_INVOKE<PickedPath | null>("picker_open", { kind, startDir }, options),
 	runnerDevices: (kind: RunKind, options?: InvokeOptions) => __TAURI_INVOKE<RunDevice_Serialize[]>("runner_devices", { kind }, options),
 	runnerTargets: (kind: RunKind, project: RunProject, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("runner_targets", { kind, project }, options),
-	runnerRun: (kind: RunKind, request: RunRequest_Deserialize, onEvent: Channel<RunEvent>, options?: InvokeOptions) => __TAURI_INVOKE<null>("runner_run", { kind, request, onEvent }, options),
-	runnerStop: (options?: InvokeOptions) => __TAURI_INVOKE<void>("runner_stop", undefined, options),
+	runnerRun: (kind: RunKind, id: string, request: RunRequest_Deserialize, onEvent: Channel<RunEvent>, options?: InvokeOptions) => __TAURI_INVOKE<null>("runner_run", { kind, id, request, onEvent }, options),
+	runnerStop: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("runner_stop", { id }, options),
 	/**  Starts a command, stopping an earlier run of it. Resolves with its exit code. */
 	runnerCommandRun: (id: string, command: string, cwd: string, onOutput: Channel<string>, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("runner_command_run", { id, command, cwd, onOutput }, options),
 	runnerCommandStop: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("runner_command_stop", { id }, options),
 	/**  Hot reloads the running app, or restarts it with `restart`. */
-	runnerReload: (restart: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("runner_reload", { restart }, options),
+	runnerReload: (id: string, restart: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("runner_reload", { id, restart }, options),
 	wslListDistros: (options?: InvokeOptions) => __TAURI_INVOKE<WslDistro[]>("wsl_list_distros", undefined, options),
 	wslDefaultDistro: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("wsl_default_distro", undefined, options),
 	wslHome: (distro: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("wsl_home", { distro }, options),

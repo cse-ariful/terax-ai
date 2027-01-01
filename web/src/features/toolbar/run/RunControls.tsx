@@ -1,47 +1,95 @@
-import { headerOutlet, runOutlet } from "@/features/toolbar/outlets";
+import { actionsOutlet, runOutlet } from "@/features/toolbar/outlets";
 import type { ToolbarContext } from "@/features/toolbar/registry";
-import { createRunController } from "@/features/toolbar/run/controller";
-import { RunButton } from "@/features/toolbar/run/RunButton";
+import { AddProject } from "@/features/toolbar/run/AddProject";
+import {
+  createRunController,
+  type DeviceLists,
+} from "@/features/toolbar/run/controller";
+import { createListing } from "@/features/toolbar/run/listing";
+import {
+  logTarget,
+  runOfTarget,
+  setLogTarget,
+} from "@/features/toolbar/run/logTarget";
+import { createProjects } from "@/features/toolbar/run/projects";
 import { RunSection } from "@/features/toolbar/run/RunSection";
-import { runLog } from "@/features/toolbar/run/session";
+import { runLog, runs } from "@/features/toolbar/run/session";
+import { CIRCLE_BUTTON } from "@/ui/circle-button";
+import { Icon } from "@/ui/Icon";
+import { PlusSignIcon } from "@hugeicons/core-free-icons";
 import { Portal } from "@solidjs/web";
-import { Loading, lazy, Show } from "solid-js";
+import { For, Loading, lazy, mapArray, Show } from "solid-js";
 
 // Loaded on first open, with the editor code it builds on.
 const LogPanel = lazy(() => import("@/features/toolbar/run/LogPanel"), {
   export: "LogPanel",
 });
 
-/** Owns the run state, and renders it into the header and the right panel. */
+/** Owns the run state, and renders it into the right panel. */
 export function RunControls(props: ToolbarContext) {
-  const controller = createRunController(props);
-  const shown = () => !!controller.project() || controller.inProgress();
+  const projects = createProjects(props);
+  const lists: DeviceLists = {
+    ios: createListing(),
+    android: createListing(),
+    flutter: createListing(),
+  };
+  // Keyed by app, so an app keeps its choices while the list changes.
+  const controllers = mapArray(
+    projects.items,
+    (item) => createRunController(item, lists),
+    { keyed: (item) => item.id },
+  );
+  const title = (id: string) => {
+    const name = runs().get(id)?.status.app.name;
+    return name ? `${name} log` : "Run log";
+  };
+
   return (
     <>
-      <Show when={controller.logOpen()}>
-        <Loading>
-          <LogPanel
-            title="Run log"
-            log={runLog}
-            onClose={() => controller.setLogOpen(false)}
-          />
-        </Loading>
+      <Show when={runOfTarget(logTarget())} keyed>
+        {(id) => (
+          <Loading>
+            <LogPanel
+              title={title(id)}
+              log={runLog(id)}
+              onClose={() => setLogTarget(undefined)}
+            />
+          </Loading>
+        )}
       </Show>
-      <Show when={shown()}>
-        <Show when={headerOutlet()} keyed>
-          {(outlet) => (
-            <Portal mount={outlet}>
-              <RunButton controller={controller} />
-            </Portal>
-          )}
-        </Show>
-        <Show when={runOutlet()} keyed>
-          {(outlet) => (
-            <Portal mount={outlet}>
-              <RunSection controller={controller} />
-            </Portal>
-          )}
-        </Show>
+      <Show when={actionsOutlet()} keyed>
+        {(outlet) => (
+          <Portal mount={outlet}>
+            <Show when={projects.root()}>
+              <button
+                type="button"
+                class={CIRCLE_BUTTON}
+                title="Add project folder"
+                aria-label="Add project folder"
+                onClick={() => projects.setAdding(true)}
+              >
+                <Icon icon={PlusSignIcon} size={14} strokeWidth={2} />
+              </button>
+            </Show>
+          </Portal>
+        )}
+      </Show>
+      <Show when={projects.adding()}>
+        <AddProject projects={projects} workspace={props.workspace} />
+      </Show>
+      <Show when={runOutlet()} keyed>
+        {(outlet) => (
+          <Portal mount={outlet}>
+            <For each={controllers()}>
+              {(controller) => (
+                <RunSection
+                  controller={controller}
+                  onRemove={() => projects.remove(controller.item())}
+                />
+              )}
+            </For>
+          </Portal>
+        )}
       </Show>
     </>
   );

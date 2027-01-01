@@ -17,7 +17,7 @@ const STOP_GRACE: Duration = Duration::from_millis(if cfg!(test) { 500 } else { 
 const BATCH_BYTES: usize = 64 * 1024;
 const READER_STACK: usize = 128 * 1024;
 
-/// One run of a window, which Stop, a newer run or quitting can end.
+/// One run or command, which Stop, a newer run or quitting can end.
 #[derive(Default)]
 pub struct Session {
     stopped: AtomicBool,
@@ -46,7 +46,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Starts a run for a window, stopping the one it had.
+/// Starts a run for an owner, stopping the one it had.
 pub fn begin(owner: &str) -> Arc<Session> {
     let session = Arc::<Session>::default();
     let mut sessions = lock(&SESSIONS);
@@ -76,7 +76,7 @@ pub fn stop_prefixed(prefix: &str) {
         .for_each(|(_, session)| session.stop());
 }
 
-/// Signals a window's run to hot reload, or to restart the app.
+/// Signals an owner's run to hot reload, or to restart the app.
 pub fn reload(owner: &str, restart: bool) -> Result<(), String> {
     let pid = lock(&SESSIONS)
         .iter()

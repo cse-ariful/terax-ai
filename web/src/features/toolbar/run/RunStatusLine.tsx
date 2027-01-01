@@ -1,5 +1,5 @@
 import { createElapsed } from "@/features/toolbar/run/elapsed";
-import { type RunStatus, runSummary } from "@/features/toolbar/run/session";
+import type { Run, RunStatus } from "@/features/toolbar/run/session";
 import { Icon } from "@/ui/Icon";
 import {
   CancelCircleIcon,
@@ -34,8 +34,7 @@ const count = (n: number, one: string) => `· ${n} ${one}${n === 1 ? "" : "s"}`;
 /** Phase, duration, diagnostics and progress of a run. Opens the log. */
 export function RunStatusLine(props: {
   status: RunStatus;
-  /** Names the run's project where it is not the one shown. */
-  project?: string;
+  summary: Run["summary"];
   onOpenLog: () => void;
 }) {
   const live = () => props.status.endedAt === undefined;
@@ -59,17 +58,14 @@ export function RunStatusLine(props: {
           strokeWidth={2}
           class={`size-3 shrink-0 ${icon().class}`}
         />
-        <span class="font-medium">
-          {PHASE_TEXT[props.status.phase]}
-          {props.project ? ` ${props.project}` : ""}
-        </span>
+        <span class="font-medium">{PHASE_TEXT[props.status.phase]}</span>
         <span class="text-muted-foreground tabular-nums">{elapsed()}</span>
-        <Show when={runSummary().errors}>
+        <Show when={props.summary.errors}>
           {(errors) => (
             <span class="text-destructive">{count(errors(), "error")}</span>
           )}
         </Show>
-        <Show when={runSummary().warnings}>
+        <Show when={props.summary.warnings}>
           {(warnings) => (
             <span class="text-amber-600 dark:text-amber-400">
               {count(warnings(), "warning")}
@@ -77,7 +73,7 @@ export function RunStatusLine(props: {
           )}
         </Show>
       </span>
-      <Show when={live() && runSummary().detail}>
+      <Show when={live() && props.summary.detail}>
         {(detail) => (
           <span class="w-full truncate font-mono text-muted-foreground">
             {detail()}

@@ -23,7 +23,6 @@ type Props = {
   agents?: AgentsSummary;
   agentEntities?: readonly AgentEntity[];
   spaceSwitcher?: Element;
-  extensions?: Element;
   rightPanelOpen?: boolean;
   onToggleRightPanel?: () => void;
   renderTabs: (compact: Accessor<boolean>) => Element;
@@ -101,7 +100,6 @@ export function Header(props: Props) {
         <div data-tauri-drag-region="" class="h-full min-w-2 flex-1" />
       </div>
 
-      {props.extensions}
       <SearchInline
         target={props.searchTarget}
         compact={compact()}
